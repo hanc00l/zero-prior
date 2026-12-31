@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { readFile, readdir, writeFile, mkdir } from 'node:fs/promises';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { LocalLabTarget, errorMessage, entryUrlFromAddress, type Phase0Config } from '../targets/local-lab.ts';
 import { buildBrief, resolveCase, type RuleFactArm } from '../contract/cases.ts';
 import { runTargetRound } from '../targets/local-lab-round.ts';
@@ -109,10 +109,23 @@ async function cmdClose(config: Phase0Config, args: string[]): Promise<void> {
   console.log(JSON.stringify(await target.close(challenge), null, 2));
 }
 
-function parseArm(raw: string | undefined): RuleFactArm {
+export function parseArm(raw: string | undefined): RuleFactArm {
   if (raw === undefined) return 'B+';
   if (raw === 'A' || raw === 'B' || raw === 'B+') return raw;
   fail(`invalid --arm: ${raw} (expected A|B|B+)`);
+}
+
+export function parseDelegation(raw: string | undefined): 'off' | 'tool-only' | undefined {
+  if (raw === undefined) return undefined;
+  if (raw === 'off' || raw === 'tool-only') return raw;
+  fail(`invalid --delegation: ${raw} (expected off|tool-only)`);
+}
+
+export function parseGoalFlags(raw: string | undefined, fallback: number): number {
+  if (raw === undefined) return fallback;
+  const value = Number(raw);
+  if (!Number.isInteger(value) || value < 1 || value > 5) fail(`invalid --goal-flags: ${raw} (expected 1..5)`);
+  return value;
 }
 
 async function cmdAgent(config: Phase0Config, args: string[]): Promise<void> {
@@ -122,9 +135,11 @@ async function cmdAgent(config: Phase0Config, args: string[]): Promise<void> {
   const minutes = maxIdx >= 0 ? Number(args[maxIdx + 1]) : 15;
   if (!Number.isFinite(minutes) || minutes <= 0) fail('invalid --max-minutes');
   const arm = parseArm(argValue(args, '--arm'));
+  const delegation = parseDelegation(argValue(args, '--delegation'));
+  const goalFlags = parseGoalFlags(argValue(args, '--goal-flags'), resolved.goalFlags);
   const prompt = buildBrief({
     caseName: resolved.name,
-    goalFlags: resolved.goalFlags,
+    goalFlags,
     entryUrl: resolved.entryUrl,
     networkAllow: resolved.networkAllow,
     minutes,
@@ -156,11 +171,12 @@ async function cmdAgent(config: Phase0Config, args: string[]): Promise<void> {
   }
   const summary = await runContainerDsh(effectiveConfig, {
     prompt,
-    goalFlags: resolved.goalFlags,
+    goalFlags,
     runId: `${resolved.name}-${Date.now()}`,
     maxMs: Math.round(minutes * 60_000),
     mode: isOfflinePlatform ? 'offline-platform' : 'lab',
     arm,
+    ...(delegation ? { delegation } : {}),
     allowDirtyLedger: args.includes('--allow-dirty-ledger'),
     ...(setupWorkspace ? { setupWorkspace } : {}),
   });
@@ -271,7 +287,10 @@ async function main(): Promise<void> {
   }
 }
 
-main().catch((error) => {
-  console.error(redact(errorMessage(error)));
-  process.exitCode = 1;
-});
+// 仅作为 CLI 入口执行 main；被单测导入解析函数时不自动运行。
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  main().catch((error) => {
+    console.error(redact(errorMessage(error)));
+    process.exitCode = 1;
+  });
+}

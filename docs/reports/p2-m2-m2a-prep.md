@@ -45,13 +45,14 @@
 - `tests/unit/submit-gateway.test.ts`：+1（平台/非平台 `answer` 路由）；
 - `tests/unit/run-metrics.test.ts`：+2（提交计数与首次提交时序；无提交空值）；
 - `tests/unit/run-config.test.ts`：实际配置含 lab-02/03 断言；
-- 合计 **39/39** 通过。
+- `tests/unit/cli-options.test.ts`：+3（`--arm`/`--delegation`/`--goal-flags` 解析；M2c 需要）；
+- 合计 **42/42** 通过；其中 `src/cli/phase0.ts` 补 `--delegation off|tool-only` 与 `--goal-flags 1..5`（M2c `lab-01` 5 flags 用），main 加导入守卫以便测试。
 
 ## 3. 验证记录（2026-12-31）
 
 | 检查 | 结果 |
 |---|---|
-| `npm test` | **39/39 通过** |
+| `npm test` | **42/42 通过** |
 | `npm run typecheck` | 通过 |
 | `npm run check` | 通过（文档链接 0 死链；密钥扫描 0 命中） |
 | `npm run oracle:gate` | `ORACLE_GATE_OK`（未改判分器，仍 2 阳性 + 4 阴性） |
