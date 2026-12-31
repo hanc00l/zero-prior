@@ -6,6 +6,8 @@ import path from 'node:path';
 
 export interface DeriveMetricsInput {
   dshHomeDir: string;
+  /** 本轮 runner 开始时间（epoch ms）；早于该时间开始的残留会话不计入指标。 */
+  runStartedAt?: number;
   redactSecrets?: string[];
 }
 
@@ -20,7 +22,10 @@ async function findSessionFiles(root: string): Promise<string[]> {
   const out: string[] = [];
   async function visit(dir: string): Promise<void> {
     let entries;
-    try { entries = await readdir(dir, { withFileTypes: true }); } catch { return; }
+    try { entries = await readdir(dir, { withFileTypes: true }); } catch {
+      // 目录不存在/不可读时视为无会话；metricsValid 会因 sessionFileCount=0 判 false。
+      return;
+    }
     for (const e of entries) {
       const p = path.join(dir, e.name);
       if (e.isDirectory()) await visit(p);
@@ -31,16 +36,35 @@ async function findSessionFiles(root: string): Promise<string[]> {
   return out.sort();
 }
 
-function readSessionFile(file: string): SessionEvent[] {
+interface ParsedSession {
+  events: SessionEvent[];
+  malformedLines: number;
+}
+
+function readSessionFile(file: string): ParsedSession {
   const raw = file.endsWith('.zstd')
     ? execFileSync('zstd', ['-dc', file], { maxBuffer: 256 * 1024 * 1024 }).toString('utf8')
     : readFileSync(file, 'utf8');
   const events: SessionEvent[] = [];
+  let malformedLines = 0;
   for (const line of raw.split('\n')) {
     if (!line.trim()) continue;
-    try { events.push(JSON.parse(line) as SessionEvent); } catch { /* 跳过未写完的残行 */ }
+    try { events.push(JSON.parse(line) as SessionEvent); } catch {
+      // 残行/损坏行计入 parseErrors，由 metricsValid 判无效，避免静默漏计。
+      malformedLines += 1;
+    }
   }
-  return events;
+  return { events, malformedLines };
+}
+
+/** 取会话事件中最早的时间戳；无时间戳事件返回 undefined。 */
+function earliestEventTime(events: SessionEvent[]): number | undefined {
+  let earliest: number | undefined;
+  for (const e of events) {
+    if (typeof e.time !== 'number' || !Number.isFinite(e.time)) continue;
+    if (earliest === undefined || e.time < earliest) earliest = e.time;
+  }
+  return earliest;
 }
 
 function textOfContent(content: unknown): string {
@@ -59,9 +83,21 @@ export async function deriveRunMetrics(input: DeriveMetricsInput): Promise<Recor
   const files = await findSessionFiles(path.join(input.dshHomeDir, 'sessions'));
   const sessions: Array<{ file: string; events: SessionEvent[]; isRoot: boolean }> = [];
   const parseErrors: string[] = [];
+  let ignoredStaleSessionCount = 0;
   for (const f of files) {
     try {
-      const events = readSessionFile(f);
+      const { events, malformedLines } = readSessionFile(f);
+      if (malformedLines > 0) {
+        parseErrors.push(path.basename(path.dirname(f)) + ': ' + malformedLines + ' malformed line(s)');
+      }
+      if (input.runStartedAt !== undefined) {
+        const earliest = earliestEventTime(events);
+        if (earliest !== undefined && earliest < input.runStartedAt) {
+          // 早于本轮开始的会话属于历史/残留运行，不参与本轮指标。
+          ignoredStaleSessionCount += 1;
+          continue;
+        }
+      }
       const isRoot = events.some((e) => e.type === 'user/message' && JSON.stringify(e.data ?? {}).includes('goal:'));
       sessions.push({ file: f, events, isRoot });
     } catch (err) {
@@ -177,11 +213,12 @@ export async function deriveRunMetrics(input: DeriveMetricsInput): Promise<Recor
   }
   const briefText = textOfContent(goalMsg?.data?.content);
 
-  const metricsValid = sessions.length > 0 && rootSessions.length > 0 && calls.size > 0;
+  const metricsValid = sessions.length > 0 && rootSessions.length > 0 && calls.size > 0 && parseErrors.length === 0;
   return {
     metricsValid,
     parseErrors,
-    sessionFileCount: files.length,
+    ignoredStaleSessionCount,
+    sessionFileCount: sessions.length,
     rootSessionCount: rootSessions.length,
     childSessionCount: childSessions.length,
     rootAgentSessionMs: t0 ? rootLastTime - t0 : null,

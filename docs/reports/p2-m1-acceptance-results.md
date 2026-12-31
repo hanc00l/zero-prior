@@ -59,8 +59,8 @@
 
 ## 7. 尚未完成的 P2-M1 切片（诚实记录）
 
-- **M1c 自然法则 Oracle 接入**：已通过容器探针（2 阳性 + 4 阴性），但尚未把 `src/oracle/natural-law.ts` 接进现有 `pwn-verifier` / stage06 路径，也未退役 strace 解析器。
-- **M1d 指标硬化**：`run-metrics` 多会话时间窗过滤、空 catch 清除等仍待补测；本次两次运行因每轮全新 DSH_HOME 且单会话，指标已通过 `metricsValid` 硬门。
+- **M1c 自然法则 Oracle 接入（后续已补齐）**：本轮验收时仅通过容器探针；随后已把 `src/oracle/natural-law.ts` 接入 stage06 O3、删除 `pwn-verifier.ts`，夹具 2 阳性 + 4 阴性通过；但 **O3 真实题目尚未端到端重跑**（见 [M1c/M1d 结果报告](p2-m1-oracle-metrics-results.md)）。
+- **M1d 指标硬化（后续已补齐）**：`run-metrics` 已加 `runStartedAt` 时间窗过滤、malformed 行 `parseErrors` 与 `metricsValid` 硬门及 7 项单测；本次两次运行因每轮全新 DSH_HOME 且单会话，指标已通过 `metricsValid` 硬门（见 [M1c/M1d 结果报告](p2-m1-oracle-metrics-results.md)）。
 - **02/03 题**：按用户要求暂不测试，Agent 接入不在本次验收范围。
 - **容器镜像化**：本次通过挂载宿主 `node_modules`（含 SDK client）与 `src/supervisor` 运行；hosted/独立镜像打包时需把 SDK client 烘入镜像。
 - **模型 key 暴露面**：local 直连需要容器内 `DEEPSEEK_API_KEY`（D9 已接受）；应使用限额测试 key，hosted 仍按 D20 烘 0600 配置。

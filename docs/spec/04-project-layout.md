@@ -28,18 +28,22 @@
 /opt/zero-prior
 ├── AGENTS.md                 # 本仓库 DSH 作业规范（≤200 行）
 ├── README.md                 # 仓库入口（面向人）
-├── package.json              # npm 脚本（测试 + 第一阶段旧命令）
+├── package.json              # npm 脚本（test/typecheck/check/oracle:gate）
+├── tsconfig.json             # TypeScript strict 配置
 ├── .gitignore                # 忽略 runs/、凭据、运行期临时目录
-├── configs/phase0.json       # 目标 + KB + 网络 + 用例配置（模型/预算仍在代码常量）
+├── configs/phase0.json       # 目标 + model + 网络 + 验收用例配置（不含凭据）
 ├── docs/                     # 分层文档：spec/、records/、reports/、references/、archive/（唯一入口 README.md）
 ├── dsh/                      # DSH patch 与 submit 插件（运行时资产）
-├── empty/                    # 旧拓扑挂载掩码：把 /opt/mirrorstrike 挂空（P2-M1 消除）
+├── empty/                    # 旧拓扑挂载掩码：把 /opt/mirrorstrike 挂空（待移除）
+├── scripts/                  # check-docs.ts、check-secrets.ts（质量门）
 ├── src/
-│   ├── cli/                  # phase0.ts、stage06.ts（入口 + 任务定义 + 判分逻辑）
-│   ├── host/                 # container-runner、llm-proxy、submit-server、pwn-verifier、
-│   │                         # run-metrics、round、kb-mounts、agent-runner（待删）
-│   └── targets/local-lab.ts  # 本地靶场 API 适配
-├── tests/kb-mounts.test.ts   # 首个单元测试（TDD 基线）
+│   ├── cli/                  # phase0.ts（pvlbench CLI）、stage06.ts（离线任务 O1–O4）
+│   ├── contract/             # cases.ts（case 解析 + Brief v1）
+│   ├── host/                 # container-runner、submit-server、round、kb-mounts、run-metrics
+│   ├── oracle/               # natural-law.ts（自然法则 proof 验证器）
+│   ├── supervisor/           # entry.ts（容器内 SDK Supervisor，驱动受管 DSH runtime）
+│   └── targets/local-lab*.ts # 本地靶场 API 适配与协议类型
+├── tests/                    # 单测 + integration/ 探针 + oracle/ 上岗夹具
 └── runs/                     # 每轮运行产物（gitignored）
 ```
 
@@ -78,7 +82,7 @@
 - 文档目录规范化（2026-12-31）：`docs/` 重组为 `spec/`、`records/`、`reports/`、`references/`、`archive/` 五类，删除 `zero-prior-design.md` 重定向占位；全库链接与 `prior-art.md` 本地路径已同步，规范见 [docs/README.md](../README.md)。
 - 本地测试环境接入（2026-12-31）：远端 pvlbench 升级为四题（01–04）；`src/targets/local-lab.ts` 对齐题单/附件/启停/提交/健康检查与账本清洁检查，CLI 新增 `health/challenges/attachments/attachment/start/close/submit --challenge`；用法与安全纪律见 [references/local-test-env.md](../references/local-test-env.md)。
 - P2-M1.0 技术验证（2026-12-31）：A 路线 SDK JSON-RPC 运行时探针通过（1 次模型请求、0 额外模型步、无 LlmProxy）；自然法则 Oracle 容器夹具 2 阳性 + 4 阴性通过；见 [reports/p2-m1-readiness-validation.md](../reports/p2-m1-readiness-validation.md)。
-- P2-M1 实施进度（2026-12-31）：**M1a**（`@deepseek-ai/dsh-sdk-client`、`typescript`/`@types/node`、`tsconfig.json` strict、`typecheck`、lockfile）与 **M1b**（`src/supervisor/entry.ts`、`src/contract/cases.ts`；删除 `src/host/llm-proxy.ts` 与 `agent-runner.ts`；容器内 SDK Supervisor + 模型端点 `IP:port` 白名单）完成；**lab-01（3 flags）+ lab-04（1 flag）验收通过**（见 [reports/p2-m1-acceptance-results.md](../reports/p2-m1-acceptance-results.md)）。**M1c**（自然法则 Oracle 接入/退役 strace）与 **M1d**（指标硬化等）待完成。
+- P2-M1 实施进度（2026-12-31）：**M1a**（`@deepseek-ai/dsh-sdk-client`、`typescript`/`@types/node`、`tsconfig.json` strict、`typecheck`、lockfile）与 **M1b**（`src/supervisor/entry.ts`、`src/contract/cases.ts`；删除 `src/host/llm-proxy.ts` 与 `agent-runner.ts`；容器内 SDK Supervisor + 模型端点 `IP:port` 白名单）完成；**lab-01（3 flags）+ lab-04（1 flag）验收通过**（见 [reports/p2-m1-acceptance-results.md](../reports/p2-m1-acceptance-results.md)）。**M1c**（`src/oracle/natural-law.ts` 接入 stage06 O3、删除 `pwn-verifier.ts`；夹具 2 阳性 + 4 阴性）与 **M1d**（`run-metrics` 时间窗/parseErrors/metricsValid 硬化 + 7 单测；`scripts/check-docs|check-secrets` 质量门 + 3 单测）完成；O3 真实题目未端到端重跑；见 [reports/p2-m1-oracle-metrics-results.md](../reports/p2-m1-oracle-metrics-results.md)。
 - Git 初始化与发布规范（2026-12-31）：建立本地仓库与 `v0.1.0` / `v0.1.0-test` 分支（当前 `v0.1.0-test`），加入 MIT `LICENSE`、完善 `.gitignore`、补充 `configs/*-example.yaml` 样例；分支策略见 [AGENTS.md](../../AGENTS.md) §6 与 [configs/README.md](../../configs/README.md)。
 
 ---
@@ -203,10 +207,10 @@
 | `src/host/llm-proxy.ts` | 无 | **已删除**（DSH 原生直连模型） | P2-M1（已完成） |
 | `src/host/agent-runner.ts` | 无 | **已删除**（已被 container-runner 取代的死代码） | P2-M1（已完成） |
 | `src/host/submit-server.ts` | `src/oracle/submit-gateway.ts` + `src/supervisor/submit-tool.ts` | 拆分：门卫/回执归 oracle，工具归 supervisor | P2-M1 |
-| `src/host/pwn-verifier.ts` | `src/oracle/natural-law.ts` | 用 setuid + `nobody` + `0400` proof 替代 strace 解析；配齐上岗夹具 | P2-M1 |
+| `src/host/pwn-verifier.ts` | `src/oracle/natural-law.ts` | **已删除**；新模块用 setuid + `nobody` + `0400` proof 替代 strace 解析，已接入 stage06 O3 并配齐 2 阳性 + 4 阴性夹具（O3 真机未重跑） | P2-M1（已完成） |
 | `src/host/round.ts` | `src/targets/local-lab-round.ts` | 移动；保持 close→start→close 语义 | P2-M1 |
 | `src/targets/local-lab.ts` | `src/targets/local-lab.ts` | 保留；补测试 | P2-M1 |
-| `src/host/run-metrics.ts` | `src/metrics/derive.ts` + `src/metrics/contract-checks.ts` | 补时间窗过滤、空 catch 清除、metricsValid 硬门测试 | P2-M1 |
+| `src/host/run-metrics.ts` | `src/metrics/derive.ts` + `src/metrics/contract-checks.ts` | 已补 `runStartedAt` 时间窗过滤、malformed 行 `parseErrors`、`metricsValid` 硬门与 7 项单测；模块拆分到 `src/metrics/` 留待后续 | P2-M1（部分完成） |
 | `src/cli/phase0.ts` | `src/cli/local-lab-run.ts` + `src/contract/brief.ts` | 拆分入口与简报拼接 | P2-M1 |
 | `src/cli/stage06.ts` | `src/cli/offline-run.ts` + `tasks/offline-*` | 任务定义/判分逻辑移出 CLI；O1–O4 作为练习题资产 | P2-M1/M2 |
 | `configs/phase0.json` | `configs/targets/local-lab.json` + `configs/runs/*.json` | 拆分目标配置与每轮 RunConfig | P2-M1 |
@@ -214,7 +218,7 @@
 | `dsh/zero-prior.patch.yml`、`dsh/subagent-tool-only.patch.yml` | `dsh/`（保留为运行时资产） | 随统一 Supervisor 审查：必要项保留/精简，不随 submit 插件一起删除 | P2-M1 |
 | `empty/` | 无 | 删除（干净镜像/世界装配） | P2-M1 |
 | `src/host/`、`src/cli/` 其余 | 见上 | 迁移完成后删除空目录 | P2-M1 |
-| 新增 `configs/runs/`、`scripts/`、`tsconfig.json`、`tasks/` | 见 §2 | P2-M1（tasks 为 P2-M2） | P2-M1/M2 |
+| 新增 `configs/runs/`、`scripts/`、`tsconfig.json`、`tasks/` | 见 §2 | `scripts/check-docs|check-secrets.ts`、`tsconfig.json` 已完成；`configs/runs/*.json` 与 `tasks/`（P2-M2）待续 | P2-M1/M2 |
 
 > 迁移纪律：**一次只改一个模块边界，每一步保持测试为绿**；不得把“大搬家 + 重写 + 换拓扑”塞进同一批改动。
 
@@ -225,8 +229,8 @@
 1. **P2-M1 前置（工程地基）**：`git init` 建立基线；加 `tsconfig.json`（strict）与 `@types/node`、`typecheck` 脚本；把现有 `tests/kb-mounts.test.ts` 移入 `tests/unit/`。
 2. **契约纯函数化**：抽 `contract/`（Brief、submit 协议、RunConfig、gateway URL），先写单测。
 3. **统一 Supervisor**：删除 `llm-proxy.ts` / `agent-runner.ts`，经官方 SDK JSON-RPC 启动并驱动 DSH runtime 子进程（P2-M1.0 已验证）；local/hosted 共用；早停落盘顺序写成测试。
-4. **自然法则 Oracle**：`pwn-verifier.ts` 替换为 setuid proof；补齐 golden/adversarial 夹具后再跑 O3。
-5. **指标与配置外置**：`metrics/` 硬化 + `configs/runs/*.json`；移除 `empty/`。
+4. **自然法则 Oracle（已完成）**：`pwn-verifier.ts` 已删除并由 `src/oracle/natural-law.ts`（setuid proof）替代；夹具 2 阳性 + 4 阴性通过；**O3 真实题目重跑与真机验证待做**。
+5. **指标与配置外置（部分完成）**：`run-metrics` 时间窗与 `metricsValid` 硬门已完成；`configs/runs/*.json`、`src/metrics/` 拆分与移除 `empty/` 待续。
 6. **P2-M2**：建 `tasks/` 随机 flag 题池与 `tests/oracle/` 夹具，逐步摆脱对 `/opt/mirrorstrike/test-attach` 的依赖。
 
 ---
@@ -242,6 +246,6 @@
 
 ## 7. 待用户拍板
 
-1. P2-M1 已按 §2/§3 实施 M1a/M1b，并通过 lab-01（3 flags）+ lab-04（1 flag）验收；M1c/M1d 剩余切片继续推进。
-2. `git init`、`tsconfig.json`（strict）、依赖/锁文件已完成；`scripts/` 文档/密钥检查脚本仍待补。
-3. `empty/` 已确认**暂时保留至 P2-M1**（2026-12-31 用户确认）；平台附件接口已接入，`/opt/mirrorstrike/test-attach` 本地副本与 `tasks/` 的替换排期待定。
+1. P2-M1 已按 §2/§3 实施 M1a–M1d，并通过 lab-01（3 flags）+ lab-04（1 flag）验收与 Oracle 夹具；O3 真实题目重跑、P2-M1 总收口与是否合并发布待用户确认。
+2. `git init`、`tsconfig.json`（strict）、依赖/锁文件、`scripts/check-docs.ts` / `check-secrets.ts` 均已完成。
+3. `empty/` 仍暂时保留；平台附件接口已接入，`/opt/mirrorstrike/test-attach` 本地副本、`configs/runs/` 与 `tasks/` 的替换排期待定。

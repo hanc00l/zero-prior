@@ -179,7 +179,7 @@ async function main(): Promise<void> {
       env: {
         ...process.env,
         DEEPSEEK_BASE_URL: modelServer.baseUrl,
-        DEEPSEEK_API_KEY: 'p2-m1-probe-dummy-key',
+        DEEPSEEK_API_KEY: 'zp-dummy',
         DSH_PERMISSION_MODE: 'danger-full-access',
         ZP_SUBMIT_URL: submitServer.url,
         ZP_SUBMIT_TOKEN: submitServer.token,

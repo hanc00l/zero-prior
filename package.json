@@ -9,7 +9,11 @@
     "phase0:submit": "node src/cli/phase0.ts submit",
     "phase0:kb": "node src/cli/phase0.ts kb",
     "test": "node --test tests/",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "check:docs": "node scripts/check-docs.ts",
+    "check:secrets": "node scripts/check-secrets.ts",
+    "check": "npm run typecheck && npm test && npm run check:docs && npm run check:secrets",
+    "oracle:gate": "node tests/oracle/p2-m1-natural-law-probe.ts"
   },
   "dependencies": {
     "@deepseek-ai/dsh-sdk-client": "^0.4.1-alpha.1"

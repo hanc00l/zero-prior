@@ -201,6 +201,7 @@ export async function runContainerDsh(config: Phase0Config, options: ContainerDs
   const finalize = async (): Promise<Record<string, unknown>> => {
     const metrics = await deriveRunMetrics({
       dshHomeDir: dshHome,
+      runStartedAt: startedAt,
       redactSecrets: [modelKey, process.env.ZP_TARGET_TOKEN ?? '', process.env.BENCHMARK_TOKEN ?? '', process.env.PVLBENCH_TOKEN ?? ''],
     }).catch((err) => ({ error: String(err) }));
     const totalRunnerMs = Date.now() - startedAt;
