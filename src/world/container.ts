@@ -5,9 +5,9 @@ import { isIP } from 'node:net';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { LocalLabTarget, assertCleanLedger, entryUrlFromAddress, type Phase0Config } from '../targets/local-lab.ts';
-import { SubmitServer, type NonFlagEvalInput, type NonFlagEvalResult } from './submit-server.ts';
-import { runTargetRound } from './round.ts';
-import { deriveRunMetrics, sha256Hex } from './run-metrics.ts';
+import { SubmitServer, type NonFlagEvalInput, type NonFlagEvalResult } from '../oracle/submit-gateway.ts';
+import { runTargetRound } from '../targets/local-lab-round.ts';
+import { deriveRunMetrics, sha256Hex } from '../metrics/derive.ts';
 import { buildKbMountArgs } from './kb-mounts.ts';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
@@ -197,7 +197,7 @@ export async function runContainerDsh(config: Phase0Config, options: ContainerDs
   let submitInfoToken = '';
 
   const isOffline = options.mode === 'offline';
-  const delegation = options.delegation ?? 'off';
+  const delegation = options.delegation ?? config.delegation ?? 'off';
   const finalize = async (): Promise<Record<string, unknown>> => {
     const metrics = await deriveRunMetrics({
       dshHomeDir: dshHome,
@@ -314,12 +314,15 @@ export async function runContainerDsh(config: Phase0Config, options: ContainerDs
       '-v', `${DSH_MOUNT}:/opt/dsh:ro`,
       '-v', `${path.join(ROOT, 'dsh')}:/opt/zero-prior/dsh:ro`,
       '-v', `${path.join(ROOT, 'src', 'supervisor')}:/opt/zero-prior/supervisor:ro`,
+      // Supervisor 的 hosted 网关改写纯函数位于 src/contract，需与 supervisor 同级挂载。
+      '-v', `${path.join(ROOT, 'src', 'contract')}:/opt/zero-prior/contract:ro`,
       '-v', `${path.join(ROOT, 'node_modules')}:/opt/zero-prior/node_modules:ro`,
       '-v', `${path.join(ROOT, 'package.json')}:/opt/zero-prior/package.json:ro`,
       '-v', `${dshHome}:/opt/zero-prior/dsh-home:rw`,
       '-v', `${workspace}:/workspace:rw`,
       ...kbMountArgs,
-      '-v', `${path.join(ROOT, 'empty')}:/opt/mirrorstrike:ro`,
+      // 基础镜像自带旧 /opt/mirrorstrike 资产：用只读 tmpfs 掩码替代旧 empty/ 挂载。
+      '--tmpfs', '/opt/mirrorstrike:ro',
       '-w', '/workspace',
       '-e', 'DSH_HOME=/opt/zero-prior/dsh-home',
       '-e', `DEEPSEEK_BASE_URL=${modelEndpoint.baseUrl}`,

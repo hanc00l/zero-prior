@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { buildKbMountArgs, DEFAULT_EXCLUDED_KB_ENTRIES } from '../src/host/kb-mounts.ts';
+import { buildKbMountArgs, DEFAULT_EXCLUDED_KB_ENTRIES } from '../../src/world/kb-mounts.ts';
 
 test('buildKbMountArgs 按白名单逐项只读挂载，并排除 playbook-tsec 等指定项', () => {
   const root = mkdtempSync(path.join(os.tmpdir(), 'zp-kb-test-'));

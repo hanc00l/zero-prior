@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { deriveRunMetrics } from '../src/host/run-metrics.ts';
+import { deriveRunMetrics } from '../../src/metrics/derive.ts';
 
 // M1d：run-metrics 时间窗与 metricsValid 硬化测试。
 // 用临时 dsh-home/sessions 构造旧会话、当前会话、解析错误与悬空调用。

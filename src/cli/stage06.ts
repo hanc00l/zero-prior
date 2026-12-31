@@ -3,8 +3,9 @@ import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { deflateSync } from 'node:zlib';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { runContainerDsh } from '../host/container-runner.ts';
-import type { NonFlagEvalInput } from '../host/submit-server.ts';
+import { runContainerDsh } from '../world/container.ts';
+import { loadLocalLabConfig } from '../world/config.ts';
+import type { NonFlagEvalInput } from '../oracle/submit-gateway.ts';
 import { verifyPwnByProof } from '../oracle/natural-law.ts';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
@@ -145,7 +146,7 @@ async function main(): Promise<void> {
   const tIdx = args.indexOf('--task');
   const task = (tIdx >= 0 ? args[tIdx + 1] : 'O1') as TaskId;
   if (!['O1', 'O2', 'O3', 'O4'].includes(task)) throw new Error('unknown task ' + task);
-  const cfg = JSON.parse(readFileSync(path.join(ROOT, 'configs', 'phase0.json'), 'utf8'));
+  const cfg = await loadLocalLabConfig(ROOT);
   const spec = buildTask(task);
   const runId = `${task}-n1-${Date.now()}`;
   const summary = await runContainerDsh(cfg, {

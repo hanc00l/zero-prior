@@ -69,6 +69,7 @@ docs/
 | [reports/p2-m1-oracle-metrics-results.md](reports/p2-m1-oracle-metrics-results.md) | P2-M1c/M1d 结果 | 自然法则 Oracle 接入 stage06 O3（夹具 2 阳性 + 4 阴性）、指标硬化与质量门脚本；O3 真机后续已重跑（见下条） |
 | [reports/p2-m1-closure.md](reports/p2-m1-closure.md) | P2-M1 总收口与发布 | M1a–M1d 完成情况、收口校验、`v0.1.0` 发布记录与残余项 |
 | [reports/p2-m2-o3-rerun.md](reports/p2-m2-o3-rerun.md) | P2-M2 前置：O3 真机重跑 | 自然法则 Oracle 真机 1 次提交 accepted；metricsValid、0 悬空、0 达标后模型步；n=1 练习集 |
+| [reports/p2-m2-convergence-hosted-prep.md](reports/p2-m2-convergence-hosted-prep.md) | P2-M2 前置：目录/配置收敛与 hosted 打包准备 | `src/host/` 拆分/测试归位/`empty/` 移除、配置拆分、网关改写与 Supervisor hosted 接线、hosted Dockerfile 脚手架（镜像未构建）；33 测试通过 |
 
 ### 3.4 参考背景（references/）
 

@@ -4,11 +4,11 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { LocalLabTarget, errorMessage, entryUrlFromAddress, type Phase0Config } from '../targets/local-lab.ts';
 import { buildBrief, resolveCase } from '../contract/cases.ts';
-import { runTargetRound } from '../host/round.ts';
-import { runContainerDsh } from '../host/container-runner.ts';
+import { runTargetRound } from '../targets/local-lab-round.ts';
+import { runContainerDsh } from '../world/container.ts';
+import { loadLocalLabConfig } from '../world/config.ts';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
-const CONFIG_PATH = path.join(ROOT, 'configs', 'phase0.json');
 const RUNS_DIR = path.join(ROOT, 'runs');
 
 function redact(text: string): string {
@@ -24,8 +24,8 @@ function fail(message: string): never {
 }
 
 async function loadConfig(): Promise<Phase0Config> {
-  const raw = await readFile(CONFIG_PATH, 'utf8');
-  return JSON.parse(raw) as Phase0Config;
+  // 配置拆分：configs/targets/local-lab.json + configs/runs/local-lab-default.json。
+  return await loadLocalLabConfig(ROOT);
 }
 
 function formatSubmit(result: Awaited<ReturnType<LocalLabTarget['submitFlag']>>): Record<string, unknown> {

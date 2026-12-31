@@ -1,4 +1,4 @@
-import { entryUrlFromAddress, type LocalLabTarget, type StartResult } from '../targets/local-lab.ts';
+import { entryUrlFromAddress, type LocalLabTarget, type StartResult } from './local-lab.ts';
 
 export interface TargetRoundOptions {
   readyTimeoutMs?: number;

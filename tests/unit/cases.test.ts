@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildBrief, resolveCase } from '../src/contract/cases.ts';
-import type { Phase0Config } from '../src/targets/local-lab-protocol.ts';
+import { buildBrief, resolveCase } from '../../src/contract/cases.ts';
+import type { Phase0Config } from '../../src/targets/local-lab-protocol.ts';
 
 function makeConfig(): Phase0Config {
   return {

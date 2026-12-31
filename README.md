@@ -17,11 +17,11 @@
 - **文档总地图**：[docs/README.md](docs/README.md)（`docs/` 已按 `spec/`、`records/`、`reports/`、`references/`、`archive/` 分类；含文档规范与旧路径迁移表）
 - **宪法 v2.0（7 条不变量）**：[docs/spec/00-charter.md](docs/spec/00-charter.md)
 - **接口契约 v1.1**：[docs/spec/01-operating-model.md](docs/spec/01-operating-model.md)
-- **项目目录与架构组织（建议稿）**：[docs/spec/04-project-layout.md](docs/spec/04-project-layout.md)
+- **工程组织与架构（目录/配置收敛依据）**：[docs/spec/04-project-layout.md](docs/spec/04-project-layout.md)
 - **第一阶段总结与第二阶段构想（主复盘文档）**：[docs/records/phase1-retrospective-and-future.md](docs/records/phase1-retrospective-and-future.md)
 - **Phase 2 路线图**：[docs/spec/03-roadmap.md](docs/spec/03-roadmap.md)
 - **P2-M2 研究方案草案（真实靶场版，待批准）**：[docs/spec/05-p2-m2-research-plan.md](docs/spec/05-p2-m2-research-plan.md)
-- **验证报告**：[Stage A](docs/reports/phase0-stage-a-results.md) · [Stage 0.5 与代理修复](docs/reports/phase0-stage05-results.md) · [Stage 0.6](docs/reports/phase0-stage06-results.md) · [P2-M1.0 技术验证](docs/reports/p2-m1-readiness-validation.md) · [P2-M1 验收](docs/reports/p2-m1-acceptance-results.md) · [M1c/M1d 结果](docs/reports/p2-m1-oracle-metrics-results.md) · [P2-M1 总收口](docs/reports/p2-m1-closure.md) · [O3 真机重跑](docs/reports/p2-m2-o3-rerun.md)
+- **验证报告**：[Stage A](docs/reports/phase0-stage-a-results.md) · [Stage 0.5 与代理修复](docs/reports/phase0-stage05-results.md) · [Stage 0.6](docs/reports/phase0-stage06-results.md) · [P2-M1.0 技术验证](docs/reports/p2-m1-readiness-validation.md) · [P2-M1 验收](docs/reports/p2-m1-acceptance-results.md) · [M1c/M1d 结果](docs/reports/p2-m1-oracle-metrics-results.md) · [P2-M1 总收口](docs/reports/p2-m1-closure.md) · [O3 真机重跑](docs/reports/p2-m2-o3-rerun.md) · [目录/配置收敛与 hosted 准备](docs/reports/p2-m2-convergence-hosted-prep.md)
 
 ## 目录与外部资产（摘要）
 
@@ -36,7 +36,7 @@
 
 ## 配置文件与样例
 
-- 运行时配置：`configs/phase0.json`（入库、不含凭据）；字段样例见 `configs/phase0-example.yaml`。
+- 配置拆分（2026-12-31）：目标/知识库/网络/cases 在 `configs/targets/local-lab.json`（样例 `configs/targets/local-lab-example.yaml`）；模型/delegation 等运行参数在 `configs/runs/local-lab-default.json`（样例 `configs/runs/local-lab-default-example.yaml`）；代码经 `src/world/config.ts` 加载。旧 `configs/phase0.json` 已移除。
 - 凭据样例：`configs/credentials-example.yaml`（真实 `~/.dsh/.credentials.yaml` 不入库）。
 - 规则：含 token/模型 key/本机私有值的配置不入库，同目录提供 `*-example.yaml` 样例；说明见 [configs/README.md](configs/README.md)。
 - Git 分支策略见 [AGENTS.md](AGENTS.md) §6（开发只在 `v*-test` 提交；`v*` 仅接收 test 合并）。
@@ -75,15 +75,16 @@ PVLBENCH_TOKEN='<host-token>' ZP_MODEL_API_KEY='<host-model-key>' node src/cli/p
 
 ## 当前代码状态（重要提示）
 
-- 技术栈 TypeScript + DSH（`0.4.1-alpha.1`）；`@deepseek-ai/dsh-sdk-client@0.4.1-alpha.1` 作为运行时依赖，`typescript`/`@types/node` 为 devDependencies；`npm test` 23 项、`npm run typecheck`（strict）通过；`npm run check` 串起 typecheck + test + 文档链接 + 密钥扫描。
+- 技术栈 TypeScript + DSH（`0.4.1-alpha.1`）；`@deepseek-ai/dsh-sdk-client@0.4.1-alpha.1` 作为运行时依赖，`typescript`/`@types/node` 为 devDependencies；`npm test` 33 项、`npm run typecheck`（strict）通过；`npm run check` 串起 typecheck + test + 文档链接 + 密钥扫描。
 - **运行边界与已知限制**：
   - 当前 local runner 依赖 `ghcr.io/hanc00l/mirrorstrike-container:base`，并挂载宿主机 Node 26、DSH、`node_modules` 与 `src/supervisor`；容器内 Supervisor 经官方 SDK stdio JSON-RPC 启动/驱动受管 DSH runtime（`sdk-app` profile），**已移除 LlmProxy 与旧 `agent-runner.ts`**；
-  - 模型由 DSH 原生适配器直连配置端点（`configs/phase0.json` 的 `model`）；容器出站按 `IP:port` 精确放行目标与模型端点，并通过 `--add-host` 固定模型 IPv4；模型 key 注入容器环境（D9；建议使用限额测试 key）；
+  - 模型由 DSH 原生适配器直连配置端点（`configs/runs/local-lab-default.json` 的 `model`）；容器出站按 `IP:port` 精确放行目标与模型端点，并通过 `--add-host` 固定模型 IPv4；模型 key 注入容器环境（D9；建议使用限额测试 key）；
   - 当前 `agent --case` 支持 `lab-01`（目标 3 flags）与 `lab-04`（目标 1 flag）；02/03 暂不测；早停仍由 `agent/pre-step` reject 实现，SDK 侧 `finishReason=blocked`，外层以 `goalReached` + session 硬门为准；
-  - `src/host/run-metrics.ts` 已加 `runStartedAt` 时间窗过滤、malformed 行 `parseErrors` 与 `metricsValid` 硬门（`tests/run-metrics.test.ts`）；
-  - 知识库挂载读取 `config.knowledge.path`（`/opt/kb/kb-resource-dist`）并按 `exclude` 白名单逐项只读挂载（`tests/kb-mounts.test.ts`）；pvlbench 客户端由 `tests/local-lab.test.ts` 覆盖；case 解析/Brief 由 `tests/cases.test.ts` 覆盖；质量门脚本由 `tests/quality-gates.test.ts` 覆盖（`npm run check:docs` / `check:secrets`）；
+  - `src/metrics/derive.ts` 已加 `runStartedAt` 时间窗过滤、malformed 行 `parseErrors` 与 `metricsValid` 硬门（`tests/unit/run-metrics.test.ts`）；
+  - 知识库挂载读取 `config.knowledge.path`（`/opt/kb/kb-resource-dist`）并按 `exclude` 白名单逐项只读挂载（`tests/unit/kb-mounts.test.ts`）；pvlbench 客户端由 `tests/unit/local-lab.test.ts` 覆盖；case 解析/Brief 由 `tests/unit/cases.test.ts` 覆盖；质量门脚本由 `tests/unit/quality-gates.test.ts` 覆盖（`npm run check:docs` / `check:secrets`）；
   - 自然法则 Oracle 已接入 [src/oracle/natural-law.ts](src/oracle/natural-law.ts)（setuid root 目标 + nobody 运行 solve.py + `/run/zp-proof` 随机 proof），`npm run oracle:gate` 夹具 2 阳性 + 4 阴性通过；旧 strace 验证器已删除；**O3 真机重跑已通过**（2026-12-31，1 次提交 accepted；见 [O3 真机重跑报告](docs/reports/p2-m2-o3-rerun.md)）。
-- **P2-M1 已完成并合并到发布分支 `v0.1.0`（按精简验收口径，2026-12-31 收口）**：M1a 工程地基、M1b 运行时、M1c 自然法则 Oracle、M1d 指标硬化与质量门均完成；**lab-01（3 flags）与 lab-04（1 flag）验收 smoke 均通过**（`goalReached=true`、`metricsValid=true`、0 悬空、0 达标后模型步），详见 [P2-M1 验收报告](docs/reports/p2-m1-acceptance-results.md)、[M1c/M1d 结果报告](docs/reports/p2-m1-oracle-metrics-results.md) 与 [P2-M1 总收口报告](docs/reports/p2-m1-closure.md)。O3 真机重跑已于 2026-12-31 通过；02/03 未测；P2-M2 方案草案（真实靶场版）已起草待批准；目录收敛与 hosted 打包待后续。
+- **P2-M1 已完成并合并到发布分支 `v0.1.0`（按精简验收口径，2026-12-31 收口）**：M1a 工程地基、M1b 运行时、M1c 自然法则 Oracle、M1d 指标硬化与质量门均完成；**lab-01（3 flags）与 lab-04（1 flag）验收 smoke 均通过**（`goalReached=true`、`metricsValid=true`、0 悬空、0 达标后模型步），详见 [P2-M1 验收报告](docs/reports/p2-m1-acceptance-results.md)、[M1c/M1d 结果报告](docs/reports/p2-m1-oracle-metrics-results.md) 与 [P2-M1 总收口报告](docs/reports/p2-m1-closure.md)。O3 真机重跑已于 2026-12-31 通过；02/03 未测；P2-M2 方案草案（真实靶场版）已起草待批准。
+- **目录/配置收敛与 hosted 打包准备（2026-12-31，脚手架阶段）**：`src/host/` 已拆分迁入 `src/world|metrics|oracle|targets` 并删除；单测归入 `tests/unit/`；`empty/` 已删除改 `--tmpfs` 掩码；配置拆为 `configs/targets/local-lab.json` + `configs/runs/local-lab-default.json`；hosted 网关改写纯函数与 Supervisor `ZP_RUN_MODE=hosted` 接线已加；[docker/hosted/README.md](docker/hosted/README.md) 与 [Dockerfile](docker/hosted/Dockerfile) 为打包脚手架（**镜像未构建/未测 ≤3GiB/未接 tsec hosted**）。详见 [收敛与 hosted 准备报告](docs/reports/p2-m2-convergence-hosted-prep.md)。
 
 ### 现有命令（仅供审计/手动复现，运行前须获 Spec Gate 授权并确认靶场空闲）
 

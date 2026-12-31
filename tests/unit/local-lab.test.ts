@@ -12,7 +12,7 @@ import {
   entryUrlFromAddress,
   type ChallengeInfo,
   type Phase0Config,
-} from '../src/targets/local-lab.ts';
+} from '../../src/targets/local-lab.ts';
 
 interface StubRequest {
   method: string;

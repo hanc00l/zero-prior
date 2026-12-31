@@ -1,14 +1,13 @@
-# Zero-Prior 本地测试环境配置样例（pvlbench / pentest-vulhub-lab）
+# Zero-Prior 目标配置样例：本地测试环境（pvlbench / pentest-vulhub-lab）
 #
 # 说明：
-# - 当前代码读取 configs/phase0.json（JSON）；本文件是人工样例/字段说明。
-# - 2026-12-31 起 P2-M1 验收精简为 lab-01（3 flags）与 lab-04（1 flag）；02/03 暂不测。
+# - 代码读取 configs/targets/local-lab.json（JSON）；本文件是人工样例/字段说明。
+# - 目标/知识库/网络属于世界配置；模型/委派/运行参数在 configs/runs/<runId>.json。
 # - 不要把任何 token、模型 key、flag/口令明文写入配置文件；平台 token 只经 host 环境变量注入
 #   （ZP_TARGET_TOKEN / PVLBENCH_TOKEN / BENCHMARK_TOKEN）；模型 key 只经 ZP_MODEL_API_KEY。
 # - 本地测试环境接口与用法见 docs/references/local-test-env.md。
 
 target:
-  # pvlbench 平台 API（host-only；Agent 容器不得访问 8888 控制面）
   baseUrl: "http://192.168.52.102:8888"
   uniqueCode: "pentest-vulhub-lab-01"
   entryUrl: "http://192.168.52.102:8080"
@@ -18,41 +17,26 @@ target:
       goalFlags: 3
       uniqueCode: "pentest-vulhub-lab-01"
       entryUrl: "http://192.168.52.102:8080"
-      networkAllow:
-        - "192.168.52.102:8080"
+      networkAllow: ["192.168.52.102:8080"]
     lab-04:
       goalFlags: 1
       uniqueCode: "pentest-vulhub-lab-04"
       entryUrl: "http://192.168.52.102:10005"
-      networkAllow:
-        - "192.168.52.102:10005"
-        - "192.168.52.102:10004"
-
-model:
-  # DSH 原生适配器直连模型端点；本地容器按 IP:port 放行该端点（P2-M1 已移除 LlmProxy）
-  provider: "deepseek-official"
-  model: "deepseek-flash"
-  reasoningEffort: "high"
-  baseUrl: "https://api.deepseek.com/anthropic"
+      networkAllow: ["192.168.52.102:10005", "192.168.52.102:10004"]
 
 knowledge:
   path: "/opt/kb/kb-resource-dist"
-  exclude:
-    - "playbook-tsec"
+  exclude: ["playbook-tsec"]
   treeHash: "47d6d43f45d314b30aabd7f56e15243614792b1c2e1c832239294b2b5fccc8b9"
 
 network:
   # 默认网络白名单；各 case 的 networkAllow 会覆盖它
-  agentAllow:
-    - "192.168.52.102:8080"
-  agentDeny:
-    - "192.168.52.102:8888"
-    - "172.30.0.0/24"
-    - "172.31.0.0/24"
+  agentAllow: ["192.168.52.102:8080"]
+  agentDeny: ["192.168.52.102:8888", "172.30.0.0/24", "172.31.0.0/24"]
   internet: false
   search: false
 
 notes: >-
   pvlbench 本地测试环境（lab-01 目标 3 flags；lab-04 目标 1 flag；02/03 暂不测）。
   新平台 /start 不清空账本（按 flag 指纹保留）；实验前须确认 correct_flag_count=0（runner 会拒绝脏账本）。
-  04 每次 start 轮换动态 flag。token/key 仅经 host 环境变量注入，绝不落盘。
+  04 每次 start 轮换动态 flag。

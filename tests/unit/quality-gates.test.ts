@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 
 // 质量门脚本测试：用临时目录构造正/负样例，避免依赖真实凭据或网络。
 
-const ROOT = fileURLToPath(new URL('../', import.meta.url));
+const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 
 function runScript(name: string, root: string): { status: number | null; output: string } {
   const res = spawnSync(process.execPath, [path.join(ROOT, 'scripts', name), root], { encoding: 'utf8' });

@@ -18,6 +18,7 @@
 - P2-M1 运行时验收（2026-12-31，用户批准并精简题集）：M1a 工程地基、M1b 运行时完成；**lab-01（目标 3 flags）与 lab-04（目标 1 flag）验收 smoke 均通过**（goalReached、metricsValid、0 悬空、0 达标后模型步；无 LlmProxy、按 IP:port 放行模型与目标）；见 [reports/p2-m1-acceptance-results.md](../reports/p2-m1-acceptance-results.md)。M1c 自然法则 Oracle 接入（stage06 O3；夹具 2 阳性 + 4 阴性；O3 真机未重跑）、M1d 指标硬化与质量门脚本已完成，见 [reports/p2-m1-oracle-metrics-results.md](../reports/p2-m1-oracle-metrics-results.md)。
 - P2-M1 总收口与发布（2026-12-31，用户确认继续）：M1a–M1d 全部落地并快进合并到发布分支 `v0.1.0`；收口校验、发布记录与残余项见 [reports/p2-m1-closure.md](../reports/p2-m1-closure.md)。
 - O3 真机重跑、运维授权与 P2-M2 方案草案（2026-12-31，用户补充）：O3 自然法则 Oracle 真机重跑通过（1 次提交 accepted，见 [reports/p2-m2-o3-rerun.md](../reports/p2-m2-o3-rerun.md)）；用户补充本地靶场运维入口（`ssh ubuntu@192.168.52.102` 公钥免密；`/home/ubuntu/pentest-vulhub-lab`）并授权 host 侧按需运维（见 [local-test-env.md](../references/local-test-env.md) §9、[target-ops-log.md](../records/target-ops-log.md)）；P2-M2 按用户补充改为**使用真实靶场、不自建题池**，方案草案见 [05-p2-m2-research-plan.md](05-p2-m2-research-plan.md)（待批准）。
+- 目录/配置收敛与 hosted 打包准备（2026-12-31，用户确认继续）：`src/host/` 拆分迁入 `src/world|metrics|oracle|targets` 并删除；单测归入 `tests/unit/`；`empty/` 删除改 `--tmpfs` 掩码；`configs/phase0.json` 拆为 `configs/targets/local-lab.json` + `configs/runs/local-lab-default.json`；新增 gateway 改写纯函数与 Supervisor `ZP_RUN_MODE=hosted` 接线、hosted Dockerfile/README 脚手架（**镜像未构建/未测 ≤3GiB/未接 tsec hosted**）；见 [reports/p2-m2-convergence-hosted-prep.md](../reports/p2-m2-convergence-hosted-prep.md)。
 
 ## 1. 里程碑总表
 

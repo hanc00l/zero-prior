@@ -49,13 +49,13 @@
 
 ## 6. 本次代码/工程改动
 
-- 新增 [`src/contract/cases.ts`](../../src/contract/cases.ts)：case 解析（lab-01=3 flags、lab-04=1 flag）与 Brief v1 生成；单测 [`tests/cases.test.ts`](../../tests/cases.test.ts)。
+- 新增 [`src/contract/cases.ts`](../../src/contract/cases.ts)：case 解析（lab-01=3 flags、lab-04=1 flag）与 Brief v1 生成；单测 [`tests/unit/cases.test.ts`](../../tests/unit/cases.test.ts)（原 `tests/cases.test.ts`，2026-12-31 目录收敛后移入 `tests/unit/`）。
 - 新增 [`src/supervisor/entry.ts`](../../src/supervisor/entry.ts)：容器内 SDK Supervisor（官方 SDK 启停 DSH runtime；不解析 headless；早停靠插件）。
-- [`src/host/container-runner.ts`](../../src/host/container-runner.ts)：移除 LlmProxy/headless；改为挂载 Supervisor + `node_modules`、直连模型端点、按 case 放行目标与模型 `IP:port`、账本清洁检查、manifest 记录模型地址与白名单。
+- [`src/world/container.ts`](../../src/world/container.ts)（原 `src/host/container-runner.ts`，2026-12-31 目录收敛后迁移）：移除 LlmProxy/headless；改为挂载 Supervisor + `node_modules`、直连模型端点、按 case 放行目标与模型 `IP:port`、账本清洁检查、manifest 记录模型地址与白名单。
 - [`src/cli/phase0.ts`](../../src/cli/phase0.ts)：`agent --case lab-01|lab-04`（按 case 覆盖题号/入口/网络）；移除 `dsh-smoke` 与旧 host runner 依赖。
 - 删除 `src/host/llm-proxy.ts`、`src/host/agent-runner.ts`。
 - 工程：新增 `package-lock.json`、`tsconfig.json`（strict）、`typecheck` 脚本；依赖 `@deepseek-ai/dsh-sdk-client@0.4.1-alpha.1`、`typescript`、`@types/node`；`npm test` 13 项通过、`npm run typecheck` 通过。
-- 配置：[configs/phase0.json](../../configs/phase0.json) 精简为 `lab-01`（3 flags）/`lab-04`（1 flag）并外置 `model` 配置；[`configs/phase0-example.yaml`](../../configs/phase0-example.yaml) 同步。
+- 配置：原 `configs/phase0.json` 精简为 `lab-01`（3 flags）/`lab-04`（1 flag）并外置 `model` 配置；2026-12-31 配置拆分后为 [`configs/targets/local-lab.json`](../../configs/targets/local-lab.json) + [`configs/runs/local-lab-default.json`](../../configs/runs/local-lab-default.json)（样例：[`configs/targets/local-lab-example.yaml`](../../configs/targets/local-lab-example.yaml)、[`configs/runs/local-lab-default-example.yaml`](../../configs/runs/local-lab-default-example.yaml)）。
 
 ## 7. 尚未完成的 P2-M1 切片（诚实记录）
 

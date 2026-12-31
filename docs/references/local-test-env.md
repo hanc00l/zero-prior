@@ -2,7 +2,7 @@
 
 > 位置与运维入口：远端主机 `192.168.52.102`，仓库 `/home/ubuntu/pentest-vulhub-lab`；SSH 公钥免密：`ssh -o BatchMode=yes ubuntu@192.168.52.102`（详见 §9）。  
 > 平台 API：`http://192.168.52.102:8888`；权威契约：远端 `docs/AGENT_INTEGRATION_MANUAL.md`（本文件是项目内接入摘要与用法；冲突时以远端手册与实时接口为准）。  
-> 接入更新：2026-12-31；客户端 `src/targets/local-lab.ts` + `local-lab-protocol.ts`；CLI `src/cli/phase0.ts`；测试 `tests/local-lab.test.ts`。  
+> 接入更新：2026-12-31；客户端 `src/targets/local-lab.ts` + `local-lab-protocol.ts`；CLI `src/cli/phase0.ts`；测试 `tests/unit/local-lab.test.ts`。  
 > **运维授权（2026-12-31 用户补充）**：host 侧在项目实验需要时可自行运维（启停、重置账本、换 flag）；须遵守 §9 边界，并记入 [target-ops-log.md](../records/target-ops-log.md)。  
 > 安全边界：本文件不记录 token、flag/答案明文；**解题 Agent 容器**不得位于平台宿主机，也不得直接读取远端 flag/状态文件或操作 Docker；运维仅由 host 侧在授权下执行。
 
@@ -92,7 +92,7 @@
 | `assertCleanLedger(challenge, allowDirty?)` | 本地纯函数 | 账本 `correctFlagCount > 0` 时抛 `ledger_not_clean` |
 
 - 错误语义：平台 409/`duplicate` → `duplicate`；200 `correct=false` → `rejected/wrong_flag`；408/5xx/网络错误 → `verification_unavailable`（并可重试）；400/401/403/404/405/413 → `TargetApiError`（host 配置/请求错误，**不**误判为答案错误）。
-- 账本清洁检查在 `src/host/container-runner.ts` 实验开跑前调用；`run-manifest.json` 记录 `ledger.initialCorrectFlagCount` 与 `allowDirtyLedger`。
+- 账本清洁检查在 `src/world/container.ts` 实验开跑前调用；`run-manifest.json` 记录 `ledger.initialCorrectFlagCount` 与 `allowDirtyLedger`。
 
 ### 7.2 CLI 用法
 
@@ -105,7 +105,7 @@ node src/cli/phase0.ts challenges
 node src/cli/phase0.ts attachments
 node src/cli/phase0.ts attachment --name wireshark-1.zip --out runs/attachments/wireshark-1.zip
 
-# 状态变更（确认靶场空闲且获授权后；--challenge 缺省为 configs/phase0.json 的 01）
+# 状态变更（确认靶场空闲且获授权后；--challenge 缺省为 configs/targets/local-lab.json 的 01）
 node src/cli/phase0.ts start --challenge pentest-vulhub-lab-01
 node src/cli/phase0.ts close --challenge pentest-vulhub-lab-01
 node src/cli/phase0.ts submit --challenge pentest-vulhub-lab-01 --flag '<flag>'
@@ -117,7 +117,7 @@ PVLBENCH_TOKEN='<token>' ZP_MODEL_API_KEY='<host-model-key>' node src/cli/phase0
 ```
 
 - `smoke --challenge 04` 会轮换动态 flag 并启停 pwn 容器；对 01 会重启 web 容器；对 02/03 仅开关附件窗口。只在确认无人使用时执行。
-- `agent --case` 现支持 `lab-01`（目标 3 flags，入口 8080，白名单 8080）与 `lab-04`（目标 1 flag，入口 10005，白名单 10005/10004）；02/03 暂不测。模型由 DSH 原生适配器直连 `configs/phase0.json` 的 `model.baseUrl`（默认官方端点），容器按 `IP:port` 放行目标与模型端点；**不再使用 LlmProxy**。
+- `agent --case` 现支持 `lab-01`（目标 3 flags，入口 8080，白名单 8080）与 `lab-04`（目标 1 flag，入口 10005，白名单 10005/10004）；02/03 暂不测。模型由 DSH 原生适配器直连 `configs/runs/local-lab-default.json` 的 `model.baseUrl`（默认官方端点），容器按 `IP:port` 放行目标与模型端点；**不再使用 LlmProxy**。配置由 `configs/targets/local-lab.json`（目标/KB/网络/cases）+ `configs/runs/local-lab-default.json`（模型/delegation）合并加载。
 - `submit` 是 host 侧手动核对命令，调用平台真实提交；会写入账本，不要在实验外随意提交。
 
 ## 8. 与现有任务的映射
@@ -163,7 +163,7 @@ python3 scripts/generate-flags.py && ./scripts/stop.sh && ./scripts/start.sh
 
 - 平台宿主机能直接读答案文件并访问内部 bridge，**不能**作为隔离解题环境；解题 Agent 必须在独立容器/主机通过 API 获取入口与提交；Agent 容器只允许访问当前题授权的 `IP:port`。
 - 禁止把远端 token/flag/答案复制进本项目；禁止修改远端源码/题目逻辑；运维动作与实验接触分别记入 [target-ops-log.md](../records/target-ops-log.md) 与 [exposure-log.md](../records/exposure-log.md)。
-- 变更本接入时同步：本文件、`README.md`、`AGENTS.md`、`docs/references/prior-art.md` §11、`configs/phase0.json` 的 notes，并运行 `npm test`、全库链接检查与源码行数检查。
+- 变更本接入时同步：本文件、`README.md`、`AGENTS.md`、`docs/references/prior-art.md` §11、`configs/targets/local-lab.json` 与 `configs/runs/local-lab-default.json` 的 notes，并运行 `npm test`、全库链接检查与源码行数检查。
 
 ## 10. 变更记录
 
@@ -171,3 +171,4 @@ python3 scripts/generate-flags.py && ./scripts/stop.sh && ./scripts/start.sh
 - 2026-12-31：P2-M1 运行时接入：`agent --case lab-01|lab-04` 走官方 SDK JSON-RPC Supervisor（无 LlmProxy），按 case 放行目标与模型端点；验收精简为 01（3 flags）与 04（1 flag）；结果见 [P2-M1 验收报告](../reports/p2-m1-acceptance-results.md)。
 - 2026-12-31：用户补充运维入口（`ssh ubuntu@192.168.52.102` 公钥免密；仓库 `/home/ubuntu/pentest-vulhub-lab`）并授权 host 侧在实验需要时自行运维；运维命令、边界与记录见 §9 与 [target-ops-log.md](../records/target-ops-log.md)。
 - 2026-12-31：O3 真机重跑通过（自然法则 Oracle，1 次提交 accepted）；P2-M2 方案草案（真实靶场版，不自建题池，待批准）见 [05-p2-m2-research-plan.md](../spec/05-p2-m2-research-plan.md)。
+- 2026-12-31：目录/配置收敛与 hosted 打包准备：`src/host/` 拆分迁入 `src/world|metrics|oracle|targets`，`empty/` 删除改 `--tmpfs` 掩码；配置拆为 `configs/targets/local-lab.json` + `configs/runs/local-lab-default.json`；hosted 网关改写纯函数与 Dockerfile 脚手架见 [docker/hosted/README.md](../../docker/hosted/README.md)（镜像未构建）；结果见 [p2-m2-convergence-hosted-prep.md](../reports/p2-m2-convergence-hosted-prep.md)。

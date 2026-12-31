@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 // 密钥/GT 明文扫描：拦截真实 flag 形态、Bearer token、凭据赋值与私钥文件。
 // 用法：node scripts/check-secrets.ts [root]；命中时退出码 1；输出不回显匹配内容。
 
-const SKIP_DIRS = new Set(['.git', 'node_modules', 'runs', 'empty']);
+const SKIP_DIRS = new Set(['.git', 'node_modules', 'runs', '.hosted-context']);
 const TEXT_EXTS = new Set(['.md', '.ts', '.mjs', '.js', '.json', '.yaml', '.yml', '.txt', '.sh', '.py', '.pem', '.key']);
 
 interface Rule {
@@ -31,7 +31,7 @@ function collectFiles(dir: string, out: string[]): void {
     const p = path.join(dir, e.name);
     if (e.isDirectory()) {
       if (!SKIP_DIRS.has(e.name)) collectFiles(p, out);
-    } else if (e.isFile() && TEXT_EXTS.has(path.extname(e.name).toLowerCase())) {
+    } else if (e.isFile() && (TEXT_EXTS.has(path.extname(e.name).toLowerCase()) || e.name.startsWith('Dockerfile'))) {
       try { if (statSync(p).size <= 2 * 1024 * 1024) out.push(p); } catch { /* 文件读取失败时跳过 */ }
     }
   }

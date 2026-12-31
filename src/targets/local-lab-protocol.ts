@@ -14,6 +14,8 @@ export interface Phase0Config {
   model?: { provider?: string; model?: string; reasoningEffort?: string; baseUrl?: string };
   knowledge?: { path: string; exclude?: string[]; treeHash?: string };
   network?: Record<string, unknown>;
+  notes?: string;
+  delegation?: 'off' | 'tool-only';
 }
 
 export interface AttachmentInfo {
