@@ -82,6 +82,7 @@ docs/
 | [reports/p2-m2-m2d-confirmation-results.md](reports/p2-m2-m2d-confirmation-results.md) | P2-M2 M2d 确认批 | lab-04/01 新随机实例 A/B 各 1；4/4 解出、0 错误提交；方向与练习批不一致；H4 未确认 |
 | [reports/p2-m2-interim-report.md](reports/p2-m2-interim-report.md) | Phase 2 中期研究汇报 | 20 轮总表、H4 未获支持、P-06 支持、Atlas、暴露/限制、下一步建议 |
 | [reports/p2-m2-closure.md](reports/p2-m2-closure.md) | P2-M2 收口报告 | 用户确认按真实靶场受限口径收口；交付物、H4/分工/Atlas 结论、预算/运维、发布状态、限制与下一阶段就绪度；P2-M3/P2-M4 暂缓 |
+| [reports/p2-m1-m2-audit-and-philosophy-review.md](reports/p2-m1-m2-audit-and-philosophy-review.md) | P2-M1～M2 独立审核与思想研究 | 异模型只读审查（代码/契约/日志机器对账）：A 类红线问题（判分器异常判错、KB 题解污染、flag 落盘日志、Spec Gate）、B 类契约/工程缺口、C 类构念效度；Zero-Prior 思想再探讨与分层修复方案（代码未改，待批准） |
 
 ### 3.4 参考背景（references/）
 
