@@ -68,7 +68,8 @@
 3. 并发合并：同一 turn 内并行提交相同内容合并为一次外部 Oracle 调用；
 4. 退避：限流与 unavailable 由 host 有限次退避重试，超次后原样返回对应 verdict，不判死；
 5. 状态重置：每轮新 Run 重建门卫状态；但**平台账本不因 start 清空**（按 flag 指纹保留已接受记录），host 必须在开跑前另行核对平台账本/进度为空（脏账本默认拒绝开跑；实现与重置流程见 `docs/references/local-test-env.md`）。
-6. **故障不判错且不污染重投（v1.2 新增硬不变量）**：`verification_unavailable` **绝不写入** `rejectedSet` 或 `acceptedSet`（非平台 Evaluator 抛异常、返回 unavailable、自然法则验证器 runtime/spawn 故障同样适用）；同一候选随后再次提交必须重新触发外部 Oracle 验证，不得被 `already_rejected` 拦截；非平台 Evaluator 接口类型必须包含 `verification_unavailable` 三态。
+6. **故障不判错且不污染重投（v1.2 新增硬不变量）**：即使配置了判错本地去重开关，unavailable 分支的纪律也永不改变——`verification_unavailable` **绝不写入** `rejectedSet` 或 `acceptedSet`（非平台 Evaluator 抛异常、返回 unavailable、自然法则验证器 runtime/spawn 故障同样适用）；同一候选随后再次提交必须重新触发外部 Oracle 验证，不得被 `already_rejected` 拦截；非平台 Evaluator 接口类型必须包含 `verification_unavailable` 三态。
+7. **`rejectDedupe` 判错本地去重开关（默认 `true`）**：默认开启时保留已判错同串本地拦截（回 `already_rejected`）；当 RunConfig 显式设 `rejectDedupe: false`（如范式 I 需要让模型面对纯平台判定动力学）时，host 不再做 `rejectedSet` 拦截，重复提交非 accepted 值每次真实触发外部判定并返回平台结果；无论开关为何，`run-config.json` 与 manifest `gateway.rejectDedupe` 如实记录。
 
 ## 4. 早停时序契约（硬验收不变量）
 
@@ -111,7 +112,8 @@
 - **研究范式与先验分账字段（v1.2）**：
   - `experiment.paradigm`：`'blackboard-zero'`（范式 I：剥离按题/CVE 索引的 PoC 与题解库、去外部路径模板，测模型自身先验与自涌现）或 `'grounded-zero'`（范式 II：允许知识生态存在，但将 KB/PoC 显式记为外生知识环境，结论不冒充裸权重原生先验）；非实验轮可为 `null`；
   - `priorLedger`：先验分账表，条目为 `{ kind: 'I'|'V'|'C'|'D', summary }`（I=意图、V=价值/红线、C=约束、D=世界动力学），由方案作者在冻结前声明并过“换目标测试”自检（禁止把路径策略 P 混入 D）；
-  - `contractExemption`：对 L2 字段默认约束的一次性实验豁免说明（字符串或 `null`）；未登记即偏离视为契约违例。
+  - `contractExemption`：对 L2 字段默认约束的一次性实验豁免说明（字符串或 `null`）；未登记即偏离视为契约违例（`src/contract/dynamics-brief.ts` 的 `P0`/`P2` 已强制：未传 `contractExemption` 直接抛错）；
+  - `capabilities`（manifest 与 `run-config.json`）：声明当轮开启的可选可供性 `{ bridge: boolean | 'off'|'interactive-local', recall: boolean, fsPrimitives: boolean }`（默认全关闭/保持基线），遵循“提供能力但不宣传”（由工具 schema 自表达，Brief 不列菜单）；`promptPurity`（manifest）：由 `checkPromptPurity` 对 `priorAudit` 实际系统提示段落与工具列表做白名单核验的结果（`clean`/`unexpectedSections`/`unexpectedTools`/`missingExpectedTools`），用于自动拦截宿主桌面脚手架注入或“声明开启但工具未加载”的假可供性。
 - **追溯豁免登记（已关闭）**：2026-12-31 执行的 P2-M2 H4 Arm A（`M2b/M2d`）曾省略“错误是否扣分”以构建无规则事实对照，属对 §1 `acceptance` 默认字段的一次性偏离；当时未登记豁免（已在独立审核中记为流程缺陷），现予以**事后登记并关闭**（`M2b` 10 轮与 `M2d` 中的 Arm A 轮次，`contractExemption: "H4 Arm A retrospective registration (closed 2026-12-31)"`）；现行默认 Brief 不适用该豁免。
 
 - 推荐默认实验起点（仅默认，非宪法）：CTF 离线基线模型 `deepseek-official/deepseek-flash`、thinking `high`；`delegation` 在 Stage 0.5 用 `off` 验证契约、在后续自发结构实验中用 `tool-only`（子会话工具面须与允许工具一致，且通过运行日志抽查验证）。
@@ -134,7 +136,7 @@
   - **字段语义限制**：`firstSeenOffsetMs` 与 `firstSeenToFirstSubmitMs` 仅统计“非 submit 工具输出文本中首次出现该明文子串”的时刻及其到其后**首次任意 submit** 的间隔——它**不等于**模型意识到/推导出答案的时刻（stdout 批量输出、编码/分片、推导答案均会产生偏差），报告不得直接将其解释为“提交回避”；
   - P2-M2 研究扩展指标：`submissionCounts`（total/accepted/rejected/duplicate/alreadyRejected/rateLimited/verificationUnavailable/other）、`firstSubmitOffsetMs`、`firstAcceptedSubmitOffsetMs`、`modelStepsBeforeFirstSubmit`、`toolCallsBeforeFirstSubmit`，以及每个 accepted flag 的 `firstSeenToFirstSubmitMs`（首见代理时延，解读限制见上）；均从 session 日志只读派生、不改变硬门。
   - **Report-as-Code 要求**：阶段报告中的汇总数字必须由 `node scripts/aggregate-runs.ts`（或等价已测纯函数 `summarizeRuns`）从原始 `run-summary.json`/`metrics.json` 计算，禁止 LLM 手抄汇总；`modelRequestsAfterGoalDone` 为 `null` 的未达标轮在报告中表述为 `N/A（未达标）`，不得写成 0。
-- **原始 Trace 与 host 摘要脱敏边界（v1.2）**：原始 session `.zstd` 是 Agent 自己的私有 Trace 黑匣子，保持原文不篡改（`runs/` 目录权限 `0700`，禁止入库）；host 侧派生的 `run-summary.json`（含 `finalText`）、`dsh.stdout.jsonl`、`dsh.stderr.log`、CLI 输出与 `priorAudit` **必须统一脱敏**（模型 key、平台 token、submit 门卫 token 与本轮已 accepted 的值原值/flag 形态替换为占位符）。
+- **原始 Trace 与凭据脱敏边界（2026-12-31 用户指令修订）**：`runs/`（gitignored、权限 `0700`）内的原始 Trace、flag 与业务结果原值**保持原样，不做 flag 脱敏、不删改（用户明确“以后也保持”）**；模型 key、平台 token、submit 门卫 token 等**凭据**仍必须脱敏（不得因 trace/stdout 意外打印凭据而写入明文）；flag 明文仍严禁写入 git 跟踪文件、文档、manifest 与提交说明。
 - **反假指标硬门（metricsValid）**：只有满足“解析出运行自身的 session、解析出根 goal 消息、`toolCallCount > 0`、无未处理的解压/解析异常”时 `metricsValid` 才允许为 true；所有异常写入 `parseErrors`，禁止空 `catch{}` 吞错。多会话聚合必须只统计**本轮启动之后创建或属于本轮 cwd 的会话**（防止把 DSH_HOME 模板残留会话算入）——此过滤逻辑列入 P2-M1 代码硬化项。
 
 ---

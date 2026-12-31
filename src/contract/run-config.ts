@@ -67,6 +67,8 @@ export interface EffectiveRunConfigInput {
   mode: string;
   networkAllow: string[];
   oracleKind: string;
+  rejectDedupe?: boolean;
+  capabilities?: { bridge: boolean; recall: boolean; fsPrimitives: boolean };
 }
 
 export interface EffectiveRunConfig {
@@ -83,6 +85,8 @@ export interface EffectiveRunConfig {
   knowledge: { exclude: string[]; include: string[] | null; treeHash: string | null };
   networkPolicy: { allow: string[]; internet: boolean; search: boolean };
   oracleKind: string;
+  rejectDedupe: boolean;
+  capabilities: { bridge: boolean; recall: boolean; fsPrimitives: boolean };
 }
 
 /** 生成落盘的每轮 run-config.json 内容；绝不包含任何凭据值。 */
@@ -117,5 +121,7 @@ export function buildEffectiveRunConfig(config: LocalLabConfig, input: Effective
       search: net.search === true,
     },
     oracleKind: input.oracleKind,
+    rejectDedupe: input.rejectDedupe ?? true,
+    capabilities: input.capabilities ?? { bridge: false, recall: false, fsPrimitives: false },
   };
 }

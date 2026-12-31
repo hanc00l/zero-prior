@@ -1,3 +1,5 @@
+import { writeFileSync } from 'node:fs';
+import path from 'node:path';
 import { DeepSeekHarness, type DeepSeekHarnessOptions } from '@deepseek-ai/dsh-sdk-client';
 import { rewriteGatewayUrl } from '../contract/gateway-url.ts';
 
@@ -22,6 +24,20 @@ const REASONING = process.env.ZP_MODEL_REASONING_EFFORT ?? '';
 function patchPaths(): string[] {
   const patches = ['/opt/zero-prior/dsh/zero-prior.patch.yml'];
   if (DELEGATION === 'tool-only') patches.push('/opt/zero-prior/dsh/subagent-tool-only.patch.yml');
+  // 感官/运动原语开关（默认关闭保持基线）：开放原生 read/write/edit，关闭 applyPatch 工作流包装。
+  if (process.env.ZP_FS_PRIMITIVES === 'on') {
+    const patchFile = path.join(DSH_HOME, 'zp-fs-primitives.patch.yml');
+    writeFileSync(patchFile, [
+      '- id: tool-fs',
+      '  config:',
+      '    read: true',
+      '    write: true',
+      '    edit: true',
+      '    applyPatch: false',
+      '',
+    ].join('\n'));
+    patches.push(patchFile);
+  }
   return patches;
 }
 

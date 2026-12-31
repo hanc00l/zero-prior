@@ -21,7 +21,8 @@ docs/
 │   ├── phase1-retrospective-and-future.md  # 第一阶段总结、审计与 Phase 2 构想
 │   ├── exposure-log.md                  # 本地题接触记录（防过拟合）
 │   ├── target-ops-log.md                # 本地靶场运维记录（启停/重置/换 flag；不含凭据）
-│   └── model-prior-atlas.md             # Model Prior Atlas（模型原生先验模式目录，初版）
+│   ├── model-prior-atlas.md             # Model Prior Atlas（模型原生先验模式目录，初版；含审查降级勘误）
+│   └── nonhuman-perspective-and-blackboard-architecture.md # 非人类视角思想与 Blackboard 运行时本体记录（最新）
 ├── reports/                             # 实证报告（只增不改；勘误写文首）
 │   ├── phase0-stage-a-results.md        # Stage A（用例 1/2 首轮）
 │   ├── phase0-stage05-results.md        # Stage 0.5 与代理修复
@@ -62,6 +63,7 @@ docs/
 - [records/exposure-log.md](records/exposure-log.md)：本地题接触记录；入表题目只作**练习集**，不作泛化留出证据。
 - [records/target-ops-log.md](records/target-ops-log.md)：远端 pvlbench 运维记录（启停、重置账本、换 flag、只读状态核对）；不含 token/flag 明文。
 - [records/model-prior-atlas.md](records/model-prior-atlas.md)：Model Prior Atlas 初版（P-01–P-08 编码表、证据/反例、状态与更新规则）。
+- [records/nonhuman-perspective-and-blackboard-architecture.md](records/nonhuman-perspective-and-blackboard-architecture.md)：非人类视角思想再探讨（放弃考试裁决、上下文真实性/动力学 vs 策略、自我连续性与桥）与 Blackboard 运行时本体实现记录（桌面脚手架污染实证、promptPurity、Bridge v0/recall/fs 原语）。
 
 ### 3.3 实证报告（reports/）
 

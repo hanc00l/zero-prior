@@ -40,6 +40,9 @@ export interface ManifestCoreInput {
   contractExemption: string | null;
   patchSha256?: string;
   hygiene?: { freshDshHomeBeforeRun: boolean; sessionFileCountInRun: number | null };
+  gateway?: { rejectDedupe: boolean };
+  capabilities?: { bridge: string; recall: boolean; fsPrimitives: boolean };
+  promptPurity?: unknown;
 }
 
 export function buildManifestCore(input: ManifestCoreInput): Record<string, unknown> {
@@ -69,5 +72,8 @@ export function buildManifestCore(input: ManifestCoreInput): Record<string, unkn
     lifecycleMs: input.lifecycleMs,
     hygiene: input.hygiene ?? null,
     priorAudit: input.priorAudit,
+    gateway: input.gateway ?? { rejectDedupe: true },
+    capabilities: input.capabilities ?? { bridge: 'off', recall: false, fsPrimitives: false },
+    promptPurity: input.promptPurity ?? null,
   };
 }

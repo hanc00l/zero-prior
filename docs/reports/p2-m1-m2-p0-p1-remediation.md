@@ -1,5 +1,7 @@
 # P0/P1 修复闭环报告：判分器诚实链、侧信道封堵、契约 v1.2 与范式 I 蓝图
 
+> **后续口径修订注记（2026-12-31 用户指令）**：用户随后明确指示“`runs/` 不需要脱敏，以后也保持”。因此下文 §A3 中“对 flag/业务原值脱敏”的做法已在后续提交中调整：**`runs/` 内 flag/业务原值保持原样不脱敏**，仅对模型 key/平台 token/门卫 token 等凭据脱敏；`runs/` 保持 `0700` 与 gitignore。其余门卫三态、Oracle 防侧信道/零残留、manifest/run-config、互斥锁、Report-as-Code 等修复全部保持有效。
+
 > 日期：2026-12-31  
 > 授权：用户明确“请执行 P0/P1 的修复，并继续”，并拍板认同双范式分账、重启研究倾向范式 I。  
 > 对应审核：[p2-m1-m2-audit-and-philosophy-review.md](p2-m1-m2-audit-and-philosophy-review.md)。  

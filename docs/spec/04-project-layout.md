@@ -216,7 +216,7 @@
 | `src/host/container-runner.ts` | `src/world/container.ts` + `src/supervisor/bootstrap.ts` + `src/metrics/*` | 主体已迁入 `src/world/container.ts`（去 LlmProxy/headless）；进一步拆分 `bootstrap`/域模块留待后续 | P2-M1（部分完成） |
 | `src/host/llm-proxy.ts` | 无 | **已删除**（DSH 原生直连模型） | P2-M1（已完成） |
 | `src/host/agent-runner.ts` | 无 | **已删除**（已被 container-runner 取代的死代码） | P2-M1（已完成） |
-| `src/host/submit-server.ts` | `src/oracle/submit-gateway.ts` + `src/supervisor/submit-tool.ts` | 门卫/回执已迁入 `src/oracle/submit-gateway.ts`；submit 工具仍在 `dsh/submit-plugin.mjs`（Supervisor 加载） | P2-M1（部分完成） |
+| `src/host/submit-server.ts` | `src/oracle/submit-gateway.ts` + `src/supervisor/runtime-plugin.ts` | 门卫/回执在 `src/oracle/submit-gateway.ts`（含 `/bridge` 路由与 `rejectDedupe`）；submit/bridge/recall 工具在 TS `runtime-plugin.ts`（无独立 `supervisor/submit-tool.ts` 拆分需求，职责已内聚于薄插件） | P2-M2 后续（已完成） |
 | `src/host/pwn-verifier.ts` | `src/oracle/natural-law.ts` | **已删除**；新模块用 setuid + `nobody` + `0400` proof 替代 strace 解析，已接入 stage06 O3 并配齐 2 阳性 + 4 阴性夹具；O3 真机重跑已通过（见 [reports/p2-m2-o3-rerun.md](../reports/p2-m2-o3-rerun.md)） | P2-M1（已完成） |
 | `src/host/round.ts` | `src/targets/local-lab-round.ts` | **已完成**（2026-12-31 移动；保持 close→start→close 语义） | P2-M1（已完成） |
 | `src/targets/local-lab.ts` | `src/targets/local-lab.ts` | 保留；补测试 | P2-M1 |
@@ -224,7 +224,7 @@
 | `src/cli/phase0.ts` | `src/cli/local-lab-run.ts` + `src/contract/brief.ts` | 拆分入口与简报拼接 | P2-M1 |
 | `src/cli/stage06.ts` | `src/cli/offline-run.ts` + `tasks/offline-*` | 任务定义/判分逻辑移出 CLI；O1–O4 作为练习题资产 | P2-M1/M2 |
 | `configs/phase0.json` | `configs/targets/local-lab.json` + `configs/runs/*.json` | **已完成**（2026-12-31）：拆为 `targets/local-lab.json` + `runs/local-lab-default.json`；纯合并 `src/contract/run-config.ts` + 加载 `src/world/config.ts` + 5 项单测；旧单文件删除 | P2-M1（已完成） |
-| `dsh/submit-plugin.mjs` | 保留为 DSH profile 插件（由 Supervisor 加载） | 审查是否内联生成；submit 工具仍运行在 DSH runtime 内，经薄通道到 host Oracle | P2-M1 |
+| `dsh/submit-plugin.mjs` | `src/supervisor/runtime-plugin.ts` | **已删除/已 TS 化**（2026-12-31）：整合 `submit` 及可选 `recall`/`bridge_request` 的严格 TS 插件，DSH 直接加载 `.ts`，彻底消除 `.mjs` 运行资产 | P2-M2 后续（已完成） |
 | `dsh/zero-prior.patch.yml`、`dsh/subagent-tool-only.patch.yml` | `dsh/`（保留为运行时资产） | 随统一 Supervisor 审查：必要项保留/精简，不随 submit 插件一起删除 | P2-M1 |
 | `empty/` | 无 | **已删除**；runner 改用 `--tmpfs /opt/mirrorstrike:ro` 掩码 | P2-M1（已完成） |
 | `src/host/`、`src/cli/` 其余 | 见上 | `src/host/` 已删除；`src/cli/phase0.ts` 拆分（`local-lab-run.ts`/`contract/brief.ts`）与 `stage06.ts` 任务定义外移留待后续 | P2-M1（部分完成） |

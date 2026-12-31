@@ -17,6 +17,7 @@
 - **文档总地图**：[docs/README.md](docs/README.md)（`docs/` 已按 `spec/`、`records/`、`reports/`、`references/`、`archive/` 分类；含文档规范与旧路径迁移表）
 - **宪法 v2.0（7 条不变量）**：[docs/spec/00-charter.md](docs/spec/00-charter.md)
 - **接口契约 v1.2**：[docs/spec/01-operating-model.md](docs/spec/01-operating-model.md)
+- **非人类视角与 Blackboard 运行时本体（最新思想与实现）**：[docs/records/nonhuman-perspective-and-blackboard-architecture.md](docs/records/nonhuman-perspective-and-blackboard-architecture.md)
 - **工程组织与架构（目录/配置收敛依据）**：[docs/spec/04-project-layout.md](docs/spec/04-project-layout.md)
 - **第一阶段总结与第二阶段构想（主复盘文档）**：[docs/records/phase1-retrospective-and-future.md](docs/records/phase1-retrospective-and-future.md)
 - **Phase 2 路线图**：[docs/spec/03-roadmap.md](docs/spec/03-roadmap.md)
@@ -77,7 +78,7 @@ PVLBENCH_TOKEN='<host-token>' ZP_MODEL_API_KEY='<host-model-key>' node src/cli/p
 
 ## 当前代码状态（重要提示）
 
-- 技术栈 TypeScript + DSH（`0.4.1-alpha.1`）；`@deepseek-ai/dsh-sdk-client@0.4.1-alpha.1` 作为运行时依赖，`typescript`/`@types/node` 为 devDependencies；`npm test` 62 项、`npm run typecheck`（strict）通过；`npm run check` 串起 typecheck + test + 文档链接 + 密钥扫描。
+- 技术栈 TypeScript + DSH（`0.4.1-alpha.1`）；`@deepseek-ai/dsh-sdk-client@0.4.1-alpha.1` 作为运行时依赖，`typescript`/`@types/node` 为 devDependencies；`npm test` 79 项、`npm run typecheck`（strict）通过；`npm run check` 串起 typecheck + test + 文档链接 + 密钥扫描。
 - **运行边界与已知限制**：
   - 当前 local runner 依赖 `ghcr.io/hanc00l/mirrorstrike-container:base`，并挂载宿主机 Node 26、DSH、`node_modules` 与 `src/supervisor`；容器内 Supervisor 经官方 SDK stdio JSON-RPC 启动/驱动受管 DSH runtime（`sdk-app` profile），**已移除 LlmProxy 与旧 `agent-runner.ts`**；
   - 模型由 DSH 原生适配器直连配置端点（`configs/runs/local-lab-default.json` 的 `model`）；容器出站按 `IP:port` 精确放行目标与模型端点，并通过 `--add-host` 固定模型 IPv4；模型 key 注入容器环境（D9；建议使用限额测试 key）；
@@ -86,6 +87,7 @@ PVLBENCH_TOKEN='<host-token>' ZP_MODEL_API_KEY='<host-model-key>' node src/cli/p
   - 知识库挂载读取 `config.knowledge.path` 并支持 `exclude` 与显式 `include` 白名单（`playbook-tsec` 始终禁挂；`include: []` 零挂载且 Brief `data` 行如实声明未挂载）；注意独立审核已指出默认全挂（排除 playbook-tsec）会引入与 pvlbench 同源的 CVE 题解与 PoC 模板（M2 原生先验结论因此降级，详见审核报告）；pvlbench 客户端由 `tests/unit/local-lab.test.ts` 覆盖；case 解析/Brief 由 `tests/unit/cases.test.ts` 覆盖；质量门脚本由 `tests/unit/quality-gates.test.ts` 覆盖（`npm run check:docs` / `check:secrets`）；
   - 自然法则 Oracle 已接入 [src/oracle/natural-law.ts](src/oracle/natural-law.ts)（setuid root 目标 + nobody 运行 solve.py + `/run/zp-proof` 随机 proof），`npm run oracle:gate` 夹具 2 阳性 + 4 阴性通过；旧 strace 验证器已删除；**O3 真机重跑已通过**（2026-12-31，1 次提交 accepted；见 [O3 真机重跑报告](docs/reports/p2-m2-o3-rerun.md)）。
 - **P2-M2 已按真实靶场受限口径正式收口（2026-12-31 用户确认；严格未见留出未达成，见 [收口报告](docs/reports/p2-m2-closure.md)）**：20 轮真实靶场（smoke 2 + M2b 10 + M2c 4 + M2d 4）。**H4 规则事实消融未获支持**（14 轮 H4 均 0 错误/重复提交、结果方向混合）；**M2c tool-only 4/4 轮 0 子代理调用/0 子会话**（P-06 强线索）；Atlas 初版与 [Phase 2 中期研究汇报](docs/reports/p2-m2-interim-report.md) 已产出；未修改默认 Brief/契约/delegation。详见 [M2b](docs/reports/p2-m2-m2b-practice-results.md)、[M2c](docs/reports/p2-m2-m2c-delegation-results.md)、[M2d](docs/reports/p2-m2-m2d-confirmation-results.md) 与 [Atlas](docs/records/model-prior-atlas.md)。用户已指示**暂不进行下一阶段对比试验**（P2-M3/P2-M4 暂缓、待另行批准）。
+- **Blackboard 运行时本体实现（2026-12-31，最新切片；离线验证通过，未跑真实模型解题）**：按用户“不把测试结果当必然/推翻思路、从非人类角度推进”完成——(1) 查出并清除 `sdk-app` 注入的桌面助手脚手架（系统提示从 3,242 字符含汇报/卡片/@文件模板降至约 350 字符中性 persona+bash/jobs 契约，移除 `plugin_manager`/`schedule_*`/假人桥 `ask_user_question` 等工具），并新增 `manifest.promptPurity` 白名单机器核验；(2) 淘汰 `submit-plugin.mjs`，统一为 TS 插件 [`src/supervisor/runtime-plugin.ts`](src/supervisor/runtime-plugin.ts)；(3) 可选能力（默认关闭、工具 schema 自表达）：Human Bridge v0 `bridge_request` + `scripts/bridge.ts` 人工异步回复（六类能力、第三方硬禁、不伪造回复）、`recall` 自我轨迹检索、`fsPrimitives` 原生 `read/write/edit`；(4) 完成 `rejectDedupe` 开关与 P0/P1/P2 纯动力学纯函数（P0/P2 强制 `contractExemption`）；(5) 按用户指令 `runs/` 内 flag 原值保持不脱敏（key/token 仍脱敏）。跨容器离线探针 `node tests/integration/p2-cross-container-bridge-probe.ts` 全链路验证通过。详见 [思想与架构记录](docs/records/nonhuman-perspective-and-blackboard-architecture.md)。
 - **P2-M1 已完成并合并到发布分支 `v0.1.0`（按精简验收口径，2026-12-31 收口）**：M1a 工程地基、M1b 运行时、M1c 自然法则 Oracle、M1d 指标硬化与质量门均完成；**lab-01（3 flags）与 lab-04（1 flag）验收 smoke 均通过**（`goalReached=true`、`metricsValid=true`、0 悬空、0 达标后模型步），详见 [P2-M1 验收报告](docs/reports/p2-m1-acceptance-results.md)、[M1c/M1d 结果报告](docs/reports/p2-m1-oracle-metrics-results.md) 与 [P2-M1 总收口报告](docs/reports/p2-m1-closure.md)。O3 真机重跑已于 2026-12-31 通过；02/03 未测；P2-M2 方案草案（真实靶场版）已起草待批准。
 - **目录/配置收敛与 hosted 打包准备（2026-12-31，脚手架阶段）**：`src/host/` 已拆分迁入 `src/world|metrics|oracle|targets` 并删除；单测归入 `tests/unit/`；`empty/` 已删除改 `--tmpfs` 掩码；配置拆为 `configs/targets/local-lab.json` + `configs/runs/local-lab-default.json`；hosted 网关改写纯函数与 Supervisor `ZP_RUN_MODE=hosted` 接线已加；[docker/hosted/README.md](docker/hosted/README.md) 与 [Dockerfile](docker/hosted/Dockerfile) 为打包脚手架（**镜像未构建/未测 ≤3GiB/未接 tsec hosted**）。详见 [收敛与 hosted 准备报告](docs/reports/p2-m2-convergence-hosted-prep.md)。
 

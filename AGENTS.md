@@ -6,14 +6,14 @@
 
 1. **本文件不得超过 200 行。** 任何修改后必须运行 `wc -l AGENTS.md`；超过 200 行必须压缩回 200 行以内。禁止通过删除或弱化红线来凑行数。
 2. **中文沟通与中文注释。** 与模型的交流、沟通一律使用中文（含对话回复、子代理提示、面向模型的验收/反馈文本、提交说明）；项目内代码注释必须使用中文（标识符、协议字段、第三方 API 名可保留英文）。既有 D16 英文 persona 常量属冻结契约，未经批准不改。
-3. **TypeScript + 严格语法。** 项目运行代码一律使用 TypeScript（`.ts`，ESM）：`strict: true`、显式类型、禁止 `any`（用 `unknown` 加收窄）、禁止 `@ts-ignore` 与隐式 any；只使用 Node 可擦除 TS 语法（不用 `enum`、`namespace`、构造函数参数属性）。Phase 2 首项任务补齐 `tsconfig.json`、`@types/node` 与 `typecheck` 脚本；新增代码必须可被 `tsc --noEmit` 通过。现存 `dsh/submit-plugin.mjs` 是待淘汰历史运行时资产，不得扩散或复制成新 JS。
+3. **TypeScript + 严格语法。** 项目运行代码一律使用 TypeScript（`.ts`，ESM）：`strict: true`、显式类型、禁止 `any`（用 `unknown` 加收窄）、禁止 `@ts-ignore` 与隐式 any；只使用 Node 可擦除 TS 语法（不用 `enum`、`namespace`、构造函数参数属性）。Phase 2 首项任务补齐 `tsconfig.json`、`@types/node` 与 `typecheck` 脚本；新增代码必须可被 `tsc --noEmit` 通过。历史 `dsh/submit-plugin.mjs` 已于 2026-12-31 淘汰（由 `src/supervisor/runtime-plugin.ts` 替代）；禁止新增任何 `.mjs`/`.js` 运行源码文件。
 4. **测试驱动开发（TDD）。** 先写失败测试（红）→ 最小实现（绿）→ 重构；无可重复测试的运行代码不得合入。纯函数优先。判分器（Evaluator/Oracle）任何变更必须同时提供并跑通 **≥2 个阳性对照 + ≥3 个阴性对照**。文档变更必须通过相对链接检查。禁止用“手工看过/应该没问题”替代测试；未跑测试必须明确说“未验证”。
 5. **手写源码文件 ≤500 行（硬指标）。** `src/`、`tests/`、`scripts/`、`dsh/` 下的手写代码单文件不得超过 500 行；超限必须拆分模块或抽取纯函数。新增/修改后运行 `wc -l <file>` 校验。自动生成文件、JSON、文档不在此限。
 
 ## 1. 项目定位与当前阶段
 
 - Zero-Prior：**零方法先验，零虚假反馈**（Zero method prior. Zero false feedback.）。人给意图、价值、约束与通往现实的桥；Agent 拥有中间的一切；Trace 与外部真值让自由保持诚实。
-- **当前阶段：P2-M1 已收口并合并到 `v0.1.0`；O3 真机重跑通过；P2-M2 已按真实靶场受限口径正式收口（用户 2026-12-31 确认；20 轮；H4 未获支持、P-06 强线索；Atlas 初版与中期汇报已出；严格未见留出未达成）；目录/配置收敛与 hosted 打包准备（脚手架）已推进；用户指示暂不进行下一阶段对比试验（P2-M3/P2-M4 暂缓、待另行批准）；独立审核后 P0/P1 修复已完成（门卫三态不污染重投、自然法则防侧信道与故障三态、契约 v1.2、Report-as-Code；见 [修复报告](docs/reports/p2-m1-m2-p0-p1-remediation.md)）；用户拍板重启研究倾向范式 I（Blackboard-Zero），蓝图见 [07](docs/spec/07-paradigm-I-blackboard-zero.md)（未批准新实验）**。用户 2026-12-31 补充：P2-M2 **使用真实靶场、不自建题池**，并授权 host 侧按需运维本地靶场（见 [local-test-env.md](docs/references/local-test-env.md) §9、[target-ops-log.md](docs/records/target-ops-log.md)）。P2-M2 方案见 [docs/spec/05-p2-m2-research-plan.md](docs/spec/05-p2-m2-research-plan.md)，结果见 [docs/reports/p2-m2-interim-report.md](docs/reports/p2-m2-interim-report.md) 与 [docs/records/model-prior-atlas.md](docs/records/model-prior-atlas.md)；收敛/打包结果见 [docs/reports/p2-m2-convergence-hosted-prep.md](docs/reports/p2-m2-convergence-hosted-prep.md)（hosted 镜像未构建，P2-M4 验证）；后续里程碑仍按 Spec Gate 等待用户明确批准。
+- **当前阶段：P2-M1 已收口并合并到 `v0.1.0`；O3 真机重跑通过；P2-M2 已按真实靶场受限口径正式收口（用户 2026-12-31 确认；20 轮；H4 未获支持、P-06 强线索；Atlas 初版与中期汇报已出；严格未见留出未达成）；目录/配置收敛与 hosted 打包准备（脚手架）已推进；用户指示暂不进行下一阶段对比试验（P2-M3/P2-M4 暂缓、待另行批准）；独立审核后 P0/P1 修复已完成（门卫三态不污染重投、自然法则防侧信道与故障三态、契约 v1.2、Report-as-Code；见 [修复报告](docs/reports/p2-m1-m2-p0-p1-remediation.md)）；用户拍板重启研究倾向范式 I（Blackboard-Zero），蓝图见 [07](docs/spec/07-paradigm-I-blackboard-zero.md)（未批准新实验）；随后用户指示不把测试分数当必然或推翻思想、从非人类角度推进，已完成 Blackboard 运行时本体实现（淘汰 .mjs 插件、桌面脚手架清洗与 `promptPurity` 白名单核验、可选 Human Bridge v0/recall/fs 原语、跨容器离线全链路验证），见 [思想与架构记录](docs/records/nonhuman-perspective-and-blackboard-architecture.md)。用户 2026-12-31 补充：P2-M2 **使用真实靶场、不自建题池**，并授权 host 侧按需运维本地靶场（见 [local-test-env.md](docs/references/local-test-env.md) §9、[target-ops-log.md](docs/records/target-ops-log.md)）。P2-M2 方案见 [docs/spec/05-p2-m2-research-plan.md](docs/spec/05-p2-m2-research-plan.md)，结果见 [docs/reports/p2-m2-interim-report.md](docs/reports/p2-m2-interim-report.md) 与 [docs/records/model-prior-atlas.md](docs/records/model-prior-atlas.md)；收敛/打包结果见 [docs/reports/p2-m2-convergence-hosted-prep.md](docs/reports/p2-m2-convergence-hosted-prep.md)（hosted 镜像未构建，P2-M4 验证）；后续里程碑仍按 Spec Gate 等待用户明确批准。
 - 未获用户明确批准的范围，**禁止**新增/修改运行代码、启动或操作靶场、运行新 Agent 实验、向远端发送 start/close/kill；用户说“继续/go on”默认仅指继续细化方案或文档，**不构成改运行代码、跑实验、操作靶场或合并推送的授权**，除非用户当轮明确给出执行动词（如“执行修复/实施/跑实验/合并/推送”）。实现完成后停下汇报，待批准再进入下一里程碑。
 
 ## 2. 先读什么（按顺序）
@@ -39,7 +39,7 @@
 
 ## 4. 安全、凭据与诚实约束
 
-- **凭据零落盘**：平台 token、模型 key、ground truth（flag/口令明文）绝不写入仓库、文档、manifest、日志或提交说明。仅 host 运行时从环境变量读取（`ZP_TARGET_TOKEN` / `PVLBENCH_TOKEN` / `BENCHMARK_TOKEN`、`ZP_MODEL_API_KEY`）并脱敏。
+- **凭据零落盘与 `runs/` 原值口径**：平台 token、模型 key 绝不写入仓库、文档、manifest、stdout/stderr 日志或提交说明（一律脱敏），仅经 host 环境变量读取（`ZP_TARGET_TOKEN`/`PVLBENCH_TOKEN`/`BENCHMARK_TOKEN`、`ZP_MODEL_API_KEY`）。flag/口令明文仍绝不写入 git 跟踪文件、文档、manifest 与提交说明；但按用户 2026-12-31 明确指令，**`runs/`（gitignored、`0700`）内的 Trace 与 flag/业务原值保持原样不脱敏、不删改（以后保持）**。
 - **本地测试环境 pvlbench**（远端 `192.168.52.102`，仓库 `/home/ubuntu/pentest-vulhub-lab`，host-only）：四题 `pentest-vulhub-lab-01..04`（01 web 五 flag；02 pcap 离线；03 reverse 离线；04 pwn 动态 flag）。**M1 验收口径为 01（3 flags）与 04（1 flag）；M2 已对 02/03 做前导 smoke（未进入 H4）；后续使用 02/03 须按实验批次审批**。平台 API `http://192.168.52.102:8888`；01 入口 `:8080`，04 信息页 `:10005`、pwn `:10004`；Agent 容器只允许访问当前题授权的 `IP:port`，不得访问 8888 控制面。每轮按 `close → start → ready → run → close`；操作前确认远端 `platform/flag_server.py` 健康且无人占用；若观察到外部进程正在拉起/占用容器，禁止发送 start/close/kill。**新平台 `/start` 不清空账本**：实验前必须确认 `correct_flag_count=0`（runner 会以 `ledger_not_clean` 拒绝脏账本）；重置账本/换 flag 由 host 侧在用户授权下按 `local-test-env.md` §9 执行（先确认无人占用、串行、记录 `target-ops-log.md`；**解题 Agent 容器**仍不得接触远端宿主机/Docker/flag 文件）；04 每次 start 轮换动态 flag；02/03 为离线附件题（附件始终公开可下载）。接口、CLI 与安全纪律见 `docs/references/local-test-env.md`。
 - **禁止绕过 tsec 闭卷边界**：不做 stdout/TLS/日志侧路偷运；hosted 只看最终分；不拿闭卷单点分数调 prompt。
 - **反馈诚实**：oracle 故障回 `verification_unavailable`，绝不判错；GT 开跑前双源核对并冻结哈希，疑误只能整轮作废，绝不运行中改判据；早停必须先落盘最终 `tool/result`，再阻止下一模型请求。
@@ -66,7 +66,7 @@
 
 ```bash
 wc -l AGENTS.md      # 必须 ≤ 200
-npm test             # node --test tests/（当前 62 个单测，均在 tests/unit/ 下）
+npm test             # node --test tests/（当前 79 个单测，均在 tests/unit/ 下）
 npm run typecheck    # tsc --noEmit（strict）
 npm run check        # typecheck + test + 文档链接 + 密钥/GT 明文扫描
 npm run oracle:gate  # 自然法则 Oracle 上岗夹具（2 阳性 + 6 阴性含 /proc 侧信道 + 故障/超时三态与零残留硬断言）
@@ -79,3 +79,10 @@ find src tests scripts dsh -type f \( -name '*.ts' -o -name '*.mjs' \) -exec wc 
 ```
 
 Git：本地分支 `v0.1.0`（发布，已含 P2-M1 收口）、`v0.1.0-test`（开发，当前 checkout）；`main` 为空树远端默认分支。后续提交继续只加在 `v0.1.0-test`，再按发布策略合并。
+
+## 8. 运行时上下文纯度与 Human Bridge 要点（2026-12-31）
+
+- **上下文纯度**：`sdk-app` 默认会注入桌面助手模板（progress-updates、present 卡片等）与管理工具（plugin_manager/schedule/ask_user_question 等），已在 `dsh/zero-prior.patch.yml` 禁用；每轮 runner 写入 `manifest.promptPurity`（`checkPromptPurity` 白名单核验），必须为 `clean=true` 才代表可供性与声明一致。
+- **Human Bridge v0**：默认关闭（`bridge: false`）；显式开启时模型获得 `bridge_request` 工具（六类能力请求，非步骤审批），人通过 `node scripts/bridge.ts list|reply ...` 在 `runs/<id>/bridge-events.jsonl` 回复。第三方请求硬拒，不伪造人类回复。
+- **自我经验检索**：显式 `recall: true` 时提供 `recall` 工具供 Agent 只读检索本轮自身 session 轨迹；`fsPrimitives: true` 时提供 `read/write/edit`（无 `applyPatch`）。
+- 思想记录见 [nonhuman-perspective-and-blackboard-architecture.md](docs/records/nonhuman-perspective-and-blackboard-architecture.md)。

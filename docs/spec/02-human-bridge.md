@@ -6,6 +6,8 @@
 > 总索引：[docs/README.md](../README.md)（文档总地图与规范）
 ## 7. Human Bridge：真正的 Machine 接口
 
+> **实现状态更新（2026-12-31）**：**Human Bridge v0 最小实现已落地并通过跨容器离线全链路验证**（`src/oracle/bridge-hub.ts` 事件信箱、`submit-gateway` `/bridge` 鉴权路由、`src/supervisor/runtime-plugin.ts` 的 `bridge_request` 工具、`scripts/bridge.ts` 操作员 CLI）。实现范围为 §7.1 六类能力请求、异步 `pending`/事件日志回复、尊重人类拒绝、**第三方/社工请求硬禁 `forbidden_third_party`**、运行中改 goal/scope 返回 `requires_stop_and_renegotiate`、绝不伪造人类回复或授权。**默认关闭**（`bridge: false`，符合 §7.6 封闭评测默认关闭）；开启后 manifest `capabilities.bridge = 'interactive-local'`。暂不含物理凭据代理注入与配额系统（遵循 §7.5 D9 最小化）。
+
 ### 7.1 为什么它是第一等接口
 
 人的角色不是“审批每一步”，而是**真实世界与 AI 数字世界之间的桥**。这对应 The Machine 的 analog interface：它进不了物理世界，所以人替它看、替它做、替它授权。

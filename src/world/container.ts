@@ -1,7 +1,7 @@
 import { spawn, execFileSync } from 'node:child_process';
-import { lookup } from 'node:dns/promises';
 import { chmod, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { isIP } from 'node:net';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { LocalLabTarget, assertCleanLedger, entryUrlFromAddress, type Phase0Config } from '../targets/local-lab.ts';
@@ -9,6 +9,9 @@ import { SubmitServer, type NonFlagEvalInput, type NonFlagEvalResult } from '../
 import { runTargetRound } from '../targets/local-lab-round.ts';
 import { deriveRunMetrics, sha256Hex } from '../metrics/derive.ts';
 import { buildKbMountArgs } from './kb-mounts.ts';
+import { createFreshDshHome, resolveModelEndpoint, type ModelEndpoint } from './container-env.ts';
+import { BridgeHub } from '../oracle/bridge-hub.ts';
+import { checkPromptPurity } from '../contract/purity.ts';
 import type { RuleFactArm } from '../contract/cases.ts';
 import { buildEffectiveRunConfig, type PriorLedgerEntry } from '../contract/run-config.ts';
 import { createRedactor } from '../contract/redact.ts';
@@ -54,13 +57,14 @@ export interface ContainerDshRunOptions {
   allowDirtyLedger?: boolean;
   setupWorkspace?: (workspace: string) => Promise<void>;
   evaluateNonFlag?: (input: NonFlagEvalInput) => Promise<NonFlagEvalResult>;
-}
-
-interface ModelEndpoint {
-  baseUrl: string;
-  host: string;
-  port: number;
-  addresses: string[];
+  /** 判错本地去重拦截（默认 true；范式 I 可设 false 使每次提交直达平台判定）。 */
+  rejectDedupe?: boolean;
+  /** Human Bridge v0 开关（默认 false 关闭，符合封闭评测默认关闭 Bridge；开启时提供 bridge_request 工具）。 */
+  bridge?: boolean;
+  /** 自我经验检索工具开关（默认 false；开启时提供 recall 读取本轮 session 事件）。 */
+  recall?: boolean;
+  /** 原生文件感官原语 read/write/edit 开关（默认 false；开启时提供原生文件工具，不含 applyPatch）。 */
+  fsPrimitives?: boolean;
 }
 
 function sanitizeRunId(input: string): string {
@@ -112,8 +116,18 @@ function parseEndpoint(value: string): { host: string; port: number } | undefine
   return { host, port };
 }
 
+function localIpv4Set(): Set<string> {
+  const out = new Set<string>(['127.0.0.1', NET_GATEWAY]);
+  for (const list of Object.values(os.networkInterfaces())) {
+    for (const item of list ?? []) if (item.family === 'IPv4') out.add(item.address);
+  }
+  return out;
+}
+
 function setupFirewall(allowEndpoints: string[]): void {
   cleanupFirewall();
+  const localIps = localIpv4Set();
+  const localAllows: Array<{ host: string; port: number }> = [];
   iptables(['-N', 'ZP-AGENT']);
   iptables(['-A', 'ZP-AGENT', '-m', 'conntrack', '--ctstate', 'ESTABLISHED,RELATED', '-j', 'ACCEPT']);
   for (const raw of allowEndpoints) {
@@ -121,12 +135,17 @@ function setupFirewall(allowEndpoints: string[]): void {
     if (!endpoint) throw new Error(`invalid allow endpoint: ${raw}`);
     // 出站白名单精确到 IP:port，禁止整 IP 放行（防串题/越权）。
     iptables(['-A', 'ZP-AGENT', '-d', endpoint.host, '-p', 'tcp', '--dport', String(endpoint.port), '-j', 'ACCEPT']);
+    if (localIps.has(endpoint.host)) localAllows.push(endpoint);
   }
   iptables(['-A', 'ZP-AGENT', '-j', 'DROP']);
   iptables(['-I', 'DOCKER-USER', '-s', CONTAINER_IP, '-j', 'ZP-AGENT']);
   iptables(['-N', 'ZP-AGENT-IN']);
   iptables(['-A', 'ZP-AGENT-IN', '-m', 'conntrack', '--ctstate', 'ESTABLISHED,RELATED', '-j', 'ACCEPT']);
+  // 访问宿主机本机 IP 的包走 INPUT 链：同步放行白名单中指向本机的 IP:port（如本地模型服务）。
   iptables(['-A', 'ZP-AGENT-IN', '-p', 'tcp', '--dport', String(SUBMIT_PORT), '-j', 'ACCEPT']);
+  for (const ep of localAllows) {
+    iptables(['-A', 'ZP-AGENT-IN', '-d', ep.host, '-p', 'tcp', '--dport', String(ep.port), '-j', 'ACCEPT']);
+  }
   iptables(['-A', 'ZP-AGENT-IN', '-j', 'DROP']);
   iptables(['-I', 'INPUT', '-s', CONTAINER_IP, '-j', 'ZP-AGENT-IN']);
 }
@@ -139,37 +158,6 @@ function dockerKill(name: string): void {
 function targetAllowEndpoints(config: Phase0Config): string[] {
   const allow = config.network?.agentAllow;
   return Array.isArray(allow) ? allow.filter((item): item is string => typeof item === 'string') : [];
-}
-
-async function resolveModelEndpoint(baseUrlRaw: string): Promise<ModelEndpoint> {
-  let url: URL;
-  try {
-    url = new URL(baseUrlRaw);
-  } catch {
-    throw new Error(`invalid model base URL: ${baseUrlRaw}`);
-  }
-  const host = url.hostname;
-  const port = Number(url.port || (url.protocol === 'https:' ? 443 : 80));
-  const looked = await lookup(host, { all: true });
-  // 目前仅支持 IPv4 出站白名单；IPv6 端点不纳入本阶段。
-  const addresses = looked.map((item) => item.address).filter((address) => !address.includes(':'));
-  if (addresses.length === 0) throw new Error(`cannot resolve IPv4 model host: ${host}`);
-  return { baseUrl: baseUrlRaw.replace(/\/+$/, ''), host, port, addresses };
-}
-
-async function createFreshDshHome(dshHome: string): Promise<void> {
-  // D19/D8：每轮使用全新 DSH_HOME，绝不复制上一轮的会话或存储。
-  // P2-M1：profile 挂载 sdk-app（供官方 SDK stdio JSON-RPC 驱动），不再使用 headless。
-  const profileDir = path.join(dshHome, 'profiles', 'zero');
-  await mkdir(profileDir, { recursive: true });
-  await writeFile(path.join(profileDir, 'cordis.yml'), '[]\n');
-  await writeFile(path.join(profileDir, 'cordis.patch.yml'), '[]\n');
-  await writeFile(path.join(profileDir, 'package.json'), JSON.stringify({
-    name: 'zp-profile-zero',
-    private: true,
-    dependencies: {},
-    dsh: { profile: { bundles: ['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-sdk-app'] } },
-  }, null, 2) + '\n');
 }
 
 /** 导出入口：持互斥锁覆盖整个容器/防火墙/提交门卫/落盘生命周期，防止并发互删防火墙。 */
@@ -230,9 +218,8 @@ async function runContainerDshLocked(config: Phase0Config, options: ContainerDsh
   const noTargetNetwork = isOffline || isOfflinePlatform;
   const delegation = options.delegation ?? config.delegation ?? 'off';
   const finalize = async (): Promise<Record<string, unknown>> => {
-    // 原始 session trace 保持真实不改；host 侧派生产物（priorAudit/summary/stdout/stderr）统一脱敏。
-    const acceptedValues = submitServer?.getAcceptedValues() ?? [];
-    const secretList = [modelKey, submitInfoToken, process.env.ZP_TARGET_TOKEN ?? '', process.env.BENCHMARK_TOKEN ?? '', process.env.PVLBENCH_TOKEN ?? '', ...acceptedValues];
+    // 原始 Trace 与 runs/ 内 flag/业务原值保持原样（2026-12-31 用户指令）；仅对 key/token 凭据脱敏。
+    const secretList = [modelKey, submitInfoToken, process.env.ZP_TARGET_TOKEN ?? '', process.env.BENCHMARK_TOKEN ?? '', process.env.PVLBENCH_TOKEN ?? ''];
     const redact = createRedactor({ secrets: secretList });
     const metrics = await deriveRunMetrics({
       dshHomeDir: dshHome,
@@ -256,6 +243,8 @@ async function runContainerDshLocked(config: Phase0Config, options: ContainerDsh
       arm: options.arm ?? 'B+', mode: options.mode ?? 'lab',
       networkAllow: networkAllowEffective,
       oracleKind: options.oracleKind ?? (options.evaluateNonFlag ? 'custom-evaluate' : 'platform-native'),
+      rejectDedupe: options.rejectDedupe !== false,
+      capabilities: { bridge: options.bridge === true, recall: options.recall === true, fsPrimitives: options.fsPrimitives === true },
     });
     const runConfigJson = JSON.stringify(effectiveRunConfig, null, 2) + '\n';
     const runConfigRef = { file: 'run-config.json', sha256: sha256Hex(runConfigJson) };
@@ -301,6 +290,9 @@ async function runContainerDshLocked(config: Phase0Config, options: ContainerDsh
       contractExemption: options.contractExemption ?? null,
       patchSha256: patchHash,
       hygiene: { freshDshHomeBeforeRun: true, sessionFileCountInRun: (metrics as { sessionFileCount?: number }).sessionFileCount ?? null },
+      gateway: { rejectDedupe: options.rejectDedupe !== false },
+      capabilities: { bridge: options.bridge ? 'interactive-local' : 'off', recall: options.recall === true, fsPrimitives: options.fsPrimitives === true },
+      promptPurity: checkPromptPurity(priorAudit, { delegation, fsPrimitives: options.fsPrimitives === true, recall: options.recall === true, bridge: options.bridge === true }),
     });
 
     const summary: Record<string, unknown> = {
@@ -356,6 +348,8 @@ async function runContainerDshLocked(config: Phase0Config, options: ContainerDsh
       advertiseUrl: `http://${NET_GATEWAY}:${SUBMIT_PORT}/submit`,
       workspaceDir: workspace,
       evaluate: options.evaluateNonFlag,
+      rejectDedupe: options.rejectDedupe,
+      bridge: options.bridge ? new BridgeHub({ eventsFile: path.join(runDir, 'bridge-events.jsonl') }) : undefined,
       onVerdict: (_result, done) => { if (done) goalReached = true; },
     });
     const subInfo = await submitServer.start();
@@ -403,6 +397,9 @@ async function runContainerDshLocked(config: Phase0Config, options: ContainerDsh
       '-e', `ZP_MODEL_PROVIDER=${modelProvider}`,
       '-e', `ZP_MODEL_ID=${modelId}`,
       '-e', `ZP_MODEL_REASONING_EFFORT=${modelReasoning}`,
+      ...(options.bridge ? ['-e', `ZP_BRIDGE_URL=http://${NET_GATEWAY}:${SUBMIT_PORT}/bridge`] : []),
+      ...(options.recall ? ['-e', 'ZP_RECALL=on'] : []),
+      ...(options.fsPrimitives ? ['-e', 'ZP_FS_PRIMITIVES=on'] : []),
       '-e', 'DSH_PERMISSION_MODE=danger-full-access',
       '--entrypoint', NODE_BIN,
       IMAGE,

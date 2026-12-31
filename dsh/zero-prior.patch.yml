@@ -72,5 +72,45 @@
 - id: session-log-deepseek
   disabled: true
 - insert:
-    - id: zero-prior-submit
-      name: /opt/zero-prior/dsh/submit-plugin.mjs
+    - id: zero-prior-runtime-tools
+      name: /opt/zero-prior/src/supervisor/runtime-plugin.ts
+# Blackboard 纯度收敛（2026-12-31）：剔除 sdk-app 自带的桌面聊天助手脚手架注入与宿主管理工具。
+# 这些注入会在模型上下文中塞入“向用户汇报进度”“用 present 发卡片”“定时任务调度”“插件管理”等人类助手剧本。
+- id: progress-updates
+  disabled: true
+- id: schedule
+  disabled: true
+- id: tool-schedule
+  disabled: true
+- id: tool-ask-user
+  disabled: true
+- id: present
+  disabled: true
+- id: deliverable-file-references
+  disabled: true
+- id: file-reference-local
+  disabled: true
+- id: file-upload
+  disabled: true
+- id: action-cards
+  disabled: true
+- id: creation-recommendations
+  disabled: true
+- id: plugin-recommendations
+  disabled: true
+- id: office-kit
+  disabled: true
+- id: tool-document
+  disabled: true
+- id: workspace-dependencies
+  disabled: true
+- id: skill-office
+  disabled: true
+- id: mcp-manager
+  disabled: true
+- id: tool-cordis
+  disabled: true
+- id: tool-plugin-manager
+  disabled: true
+- id: time-context
+  disabled: true

@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import type { LocalLabTarget, SubmitResult } from '../targets/local-lab.ts';
 import { sleep } from '../targets/local-lab.ts';
+import type { BridgeHub } from './bridge-hub.ts';
 
 export interface NonFlagEvalInput {
   kind: string;
@@ -37,6 +38,10 @@ export interface SubmitServerOptions {
   evaluate?: (input: NonFlagEvalInput) => Promise<NonFlagEvalResult>;
   /** host 指标的观察回调，不得阻塞调用方，也绝不允许终止调用方。 */
   onVerdict?: (result: { verdict: string; reason?: string }, done: boolean) => void;
+  /** 判错本地去重拦截开关（默认 true 保持现行为；范式 I 纯平台动力学可设 false）。 */
+  rejectDedupe?: boolean;
+  /** 可选 Human Bridge 事件信箱（配置后开放 /bridge 路由；未配置回 bridge_closed）。 */
+  bridge?: BridgeHub;
 }
 
 export interface SubmitServerInfo {
@@ -80,8 +85,7 @@ export class SubmitServer {
   // 每轮运行的提交门卫状态（新一轮开始时重置）。
   private readonly acceptedSet = new Set<string>();
   private readonly rejectedSet = new Set<string>();
-  /** 仅 host 内存持有：本轮已 accepted 的提交原值，用于落盘脱敏，绝不写入 manifest/日志。 */
-  private readonly acceptedRawValues = new Set<string>();
+  private readonly rejectDedupe: boolean;
   private readonly inflight = new Map<string, Promise<unknown>>();
   private lastPlatformCorrect: number | null = null;
   private lastPlatformTotal: number | null = null;
@@ -93,6 +97,7 @@ export class SubmitServer {
     this.host = options.host ?? '127.0.0.1';
     this.port = options.port ?? 8787;
     this.token = options.token ?? randomBytes(24).toString('hex');
+    this.rejectDedupe = options.rejectDedupe ?? true;
   }
 
   async start(): Promise<SubmitServerInfo> {
@@ -127,10 +132,6 @@ export class SubmitServer {
     return this.lastPlatformSummary;
   }
 
-  /** host 侧脱敏专用快照（返回拷贝；调用方不得持久化其内容）。 */
-  getAcceptedValues(): string[] {
-    return [...this.acceptedRawValues];
-  }
   private lastPlatformSummary: { verdict: string; goalAccepted: number; platformMessage?: string } | null = null;
 
   private goalAcceptedNow(): number {
@@ -155,7 +156,7 @@ export class SubmitServer {
     if (this.acceptedSet.has(flag)) {
       return { verdict: 'duplicate', reason: 'duplicate_accepted', progress: this.progress(), done: this.goalDone };
     }
-    if (this.rejectedSet.has(flag) && !this.inflight.has('F:' + flag)) {
+    if (this.rejectDedupe && this.rejectedSet.has(flag) && !this.inflight.has('F:' + flag)) {
       return { verdict: 'already_rejected', reason: 'already_rejected', progress: this.progress(), done: this.goalDone };
     }
 
@@ -181,10 +182,8 @@ export class SubmitServer {
 
     if (result.correctCount !== undefined) this.lastPlatformCorrect = result.correctCount;
     if (result.totalCount !== undefined) this.lastPlatformTotal = result.totalCount;
-    if (result.verdict === 'accepted' || result.verdict === 'duplicate') {
-      this.acceptedSet.add(flag);
-      if (flag) this.acceptedRawValues.add(flag);
-    } else if (result.verdict === 'rejected') this.rejectedSet.add(flag);
+    if (result.verdict === 'accepted' || result.verdict === 'duplicate') this.acceptedSet.add(flag);
+    else if (result.verdict === 'rejected' && this.rejectDedupe) this.rejectedSet.add(flag);
 
     const goalAccepted = this.lastPlatformCorrect ?? this.acceptedSet.size;
     if (goalAccepted >= this.options.goalFlags) this.goalDone = true;
@@ -239,7 +238,7 @@ export class SubmitServer {
     if (this.acceptedSet.has(key)) {
       return { verdict: 'duplicate', reason: 'duplicate_accepted', progress: this.progress(), done: this.goalDone };
     }
-    if (this.rejectedSet.has(dedupeValue) && !this.inflight.has(key)) {
+    if (this.rejectDedupe && this.rejectedSet.has(dedupeValue) && !this.inflight.has(key)) {
       return { verdict: 'already_rejected', reason: 'already_rejected', progress: this.progress(), done: this.goalDone };
     }
 
@@ -262,9 +261,8 @@ export class SubmitServer {
     if (result.verdict === 'accepted') {
       this.acceptedSet.add(key);
       this.localAcceptedCount += 1;
-      if (value.trim()) this.acceptedRawValues.add(value.trim());
       if (this.goalAcceptedNow() >= this.options.goalFlags) this.goalDone = true;
-    } else if (result.verdict === 'rejected') {
+    } else if (result.verdict === 'rejected' && this.rejectDedupe) {
       // 只有真实 rejected 才入拒绝集；verification_unavailable 不入集合，允许同值重投重新验证。
       this.rejectedSet.add(dedupeValue);
     }
@@ -282,7 +280,8 @@ export class SubmitServer {
 
   private async handle(request: IncomingMessage, response: ServerResponse): Promise<void> {
     try {
-      if (request.method !== 'POST' || (request.url ?? '').split('?')[0] !== '/submit') {
+      const pathname = (request.url ?? '').split('?')[0];
+      if (request.method !== 'POST' || (pathname !== '/submit' && pathname !== '/bridge')) {
         sendJson(response, 404, { error: 'not_found' });
         return;
       }
@@ -298,7 +297,16 @@ export class SubmitServer {
         const parsed = JSON.parse(raw);
         payload = parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed as Record<string, unknown> : {};
       } catch {
-        sendJson(response, 200, { verdict: 'verification_unavailable', reason: 'verification_unavailable', progress: this.progress(), done: this.goalDone });
+        sendJson(response, 200, pathname === '/bridge'
+          ? { status: 'invalid_bridge_request', reason: 'invalid_json' }
+          : { verdict: 'verification_unavailable', reason: 'verification_unavailable', progress: this.progress(), done: this.goalDone });
+        return;
+      }
+      if (pathname === '/bridge') {
+        const bridgeReply = this.options.bridge
+          ? this.options.bridge.handle(payload)
+          : { status: 'bridge_closed', reason: 'bridge_not_enabled' };
+        sendJson(response, 200, bridgeReply);
         return;
       }
       const kind = typeof payload.kind === 'string' ? payload.kind : '';

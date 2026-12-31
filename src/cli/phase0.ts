@@ -4,6 +4,7 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { LocalLabTarget, errorMessage, entryUrlFromAddress, type Phase0Config } from '../targets/local-lab.ts';
 import { buildBrief, resolveCase, type RuleFactArm } from '../contract/cases.ts';
+import { buildDynamicsBrief, type DynamicsProfile } from '../contract/dynamics-brief.ts';
 import { runTargetRound } from '../targets/local-lab-round.ts';
 import { runContainerDsh } from '../world/container.ts';
 import { loadLocalLabConfig } from '../world/config.ts';
@@ -139,18 +140,29 @@ async function cmdAgent(config: Phase0Config, args: string[]): Promise<void> {
   const goalFlags = parseGoalFlags(argValue(args, '--goal-flags'), resolved.goalFlags);
   const kbInclude = config.knowledge?.include;
   const kbMounted = kbInclude !== undefined ? kbInclude.some((name) => name !== 'playbook-tsec') : true;
-  const prompt = buildBrief({
-    caseName: resolved.name,
-    goalFlags,
-    entryUrl: resolved.entryUrl,
-    networkAllow: resolved.networkAllow,
-    minutes,
-    mode: resolved.mode,
-    arm,
-    briefKind: resolved.briefKind,
-    inputPath: resolved.inputPath,
-    kbMounted,
-  });
+  const rejectDedupe = !args.includes('--no-reject-dedupe');
+  const bridge = args.includes('--bridge');
+  const recall = args.includes('--recall');
+  const fsPrimitives = args.includes('--fs-primitives');
+  const dynamicsRaw = argValue(args, '--dynamics');
+  let prompt: string;
+  let contractExemption: string | null = argValue(args, '--contract-exemption') ?? null;
+  if (dynamicsRaw !== undefined) {
+    if (dynamicsRaw !== 'P0' && dynamicsRaw !== 'P1' && dynamicsRaw !== 'P2') fail('invalid --dynamics (expected P0|P1|P2)');
+    // 离线平台题与在线题目前仅在线 flag 题支持 dynamics 模板
+    if (resolved.mode === 'offline-platform') fail('--dynamics currently supports online flag cases');
+    const built = buildDynamicsBrief({
+      goalFlags, entryUrl: resolved.entryUrl, networkAllow: resolved.networkAllow, minutes, kbMounted,
+      rejectDedupe, profile: dynamicsRaw as DynamicsProfile, contractExemption: contractExemption ?? undefined,
+    });
+    prompt = built.brief;
+    contractExemption = built.contractExemption;
+  } else {
+    prompt = buildBrief({
+      caseName: resolved.name, goalFlags, entryUrl: resolved.entryUrl, networkAllow: resolved.networkAllow,
+      minutes, mode: resolved.mode, arm, briefKind: resolved.briefKind, inputPath: resolved.inputPath, kbMounted,
+    });
+  }
   // 按 case 覆盖题号/入口/网络白名单（lab-01=3 flags；lab-04=1 flag；lab-02/03 为离线平台题）。
   const effectiveConfig: Phase0Config = {
     ...config,
@@ -182,6 +194,8 @@ async function cmdAgent(config: Phase0Config, args: string[]): Promise<void> {
     ...(delegation ? { delegation } : {}),
     allowDirtyLedger: args.includes('--allow-dirty-ledger'),
     ...(setupWorkspace ? { setupWorkspace } : {}),
+    rejectDedupe, bridge, recall, fsPrimitives,
+    ...(contractExemption ? { contractExemption } : {}),
   });
   console.log(JSON.stringify(summary, null, 2));
 }
