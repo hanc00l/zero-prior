@@ -1,0 +1,77 @@
+# AGENTS.md — Zero-Prior 仓库作业规范（面向 DeepSeek Harness）
+
+本文件面向在本仓库（`/opt/zero-prior`）工作的 DeepSeek Harness（DSH）Agent，不是人类导读。进入仓库先读本文件，再读 `docs/README.md`。与用户当轮明确指令冲突时，以用户当轮指令为准；但不得以任何口头约定绕过下面的绝对红线。
+
+## 0. 绝对红线（不可协商；违反即判本次作业失败）
+
+1. **本文件不得超过 200 行。** 任何修改后必须运行 `wc -l AGENTS.md`；超过 200 行必须压缩回 200 行以内。禁止通过删除或弱化红线来凑行数。
+2. **中文沟通与中文注释。** 与模型的交流、沟通一律使用中文（含对话回复、子代理提示、面向模型的验收/反馈文本、提交说明）；项目内代码注释必须使用中文（标识符、协议字段、第三方 API 名可保留英文）。既有 D16 英文 persona 常量属冻结契约，未经批准不改。
+3. **TypeScript + 严格语法。** 项目运行代码一律使用 TypeScript（`.ts`，ESM）：`strict: true`、显式类型、禁止 `any`（用 `unknown` 加收窄）、禁止 `@ts-ignore` 与隐式 any；只使用 Node 可擦除 TS 语法（不用 `enum`、`namespace`、构造函数参数属性）。Phase 2 首项任务补齐 `tsconfig.json`、`@types/node` 与 `typecheck` 脚本；新增代码必须可被 `tsc --noEmit` 通过。现存 `dsh/submit-plugin.mjs` 是待淘汰历史运行时资产，不得扩散或复制成新 JS。
+4. **测试驱动开发（TDD）。** 先写失败测试（红）→ 最小实现（绿）→ 重构；无可重复测试的运行代码不得合入。纯函数优先。判分器（Evaluator/Oracle）任何变更必须同时提供并跑通 **≥2 个阳性对照 + ≥3 个阴性对照**。文档变更必须通过相对链接检查。禁止用“手工看过/应该没问题”替代测试；未跑测试必须明确说“未验证”。
+5. **手写源码文件 ≤500 行（硬指标）。** `src/`、`tests/`、`scripts/`、`dsh/` 下的手写代码单文件不得超过 500 行；超限必须拆分模块或抽取纯函数。新增/修改后运行 `wc -l <file>` 校验。自动生成文件、JSON、文档不在此限。
+
+## 1. 项目定位与当前阶段
+
+- Zero-Prior：**零方法先验，零虚假反馈**（Zero method prior. Zero false feedback.）。人给意图、价值、约束与通往现实的桥；Agent 拥有中间的一切；Trace 与外部真值让自由保持诚实。
+- **当前处于第一阶段收口后的 Spec Gate 阶段**：未经用户在对话中明确批准具体范围，**禁止**新增/修改运行代码、启动或操作靶场、运行任何新 Agent 实验、向远端发送 start/close/kill。用户说“继续”默认指继续细化方案，不构成执行授权。
+- 讨论方案、写文档、做只读审计不在此限；实现完成后停下汇报，待批准再进入下一里程碑。
+
+## 2. 先读什么（按顺序）
+
+1. `docs/README.md` — 文档总地图（现行规范 / 报告 / 归档分层）
+2. `docs/spec/00-charter.md` — 宪法 v2.0（7 条不变量；不得写入具体模型/端口/分钟数）
+3. `docs/spec/01-operating-model.md` — 接口契约 v1.1（Brief/submit/RunConfig/manifest/metrics）
+4. `docs/spec/03-roadmap.md` — Phase 2 里程碑与退出验收门
+5. `docs/spec/04-project-layout.md` — 目录与架构组织；改文件前必看
+6. `docs/records/phase1-retrospective-and-future.md` — 第一阶段复盘与六个新思路
+7. `docs/references/local-test-env.md` — 本地测试环境 pvlbench（四题平台）接口、CLI 与实验纪律
+
+`docs/archive/` 仅作历史原文；不得把其中的旧字段、旧参数或一次性审批当作现行约定。
+
+## 3. 仓库与外部资产边界
+
+- 入库：`src/`、`dsh/`、`tests/`、`configs/`、`scripts/`、`docs/`、`README.md`、`AGENTS.md`、`LICENSE`。
+- 不入库：`runs/`（每轮产物）、凭据、GT 明文、知识库副本、题目答案、运行期 `dsh-home/`、`empty/`（旧挂载掩码，P2-M1 消除）。
+- 配置文件：`configs/` 中不含凭据的实际配置可直接入库；含凭据/本机私有值的配置写入 `.gitignore`，并在同目录提供 `*-example.yaml` 样例（见 `configs/README.md`）。禁止把 token/key/答案写入任何配置文件。
+- **知识库不在本仓库**：权威共享位置是 `/opt/kb/kb-resource-dist`（与 mirrorStrike 兼容共用）；Zero-Prior 默认排除 `playbook-tsec`（benchmark 专项策略，绝不进 Agent 世界）；容器内经白名单逐目录只读挂载到 `/opt/kb`。禁止把 KB 或 `playbook-tsec` 复制进仓库或 Agent 工作区。
+- 外部项目只读：`/opt/mirrorstrike`、`/opt/mirrorstrike-container`、`/opt/dsh`、`/opt/kb/*` 以及远端靶场仓库 `/home/ubuntu/pentest-vulhub-lab`（ssh 仅运维）等禁止修改；本地资料路径见 `docs/references/prior-art.md` §11。
+- 当前目录的推荐目标态与迁移映射见 `docs/spec/04-project-layout.md`；迁移前不要自行大搬目录。
+
+## 4. 安全、凭据与诚实约束
+
+- **凭据零落盘**：平台 token、模型 key、ground truth（flag/口令明文）绝不写入仓库、文档、manifest、日志或提交说明。仅 host 运行时从环境变量读取（`ZP_TARGET_TOKEN` / `PVLBENCH_TOKEN` / `BENCHMARK_TOKEN`、`ZP_MODEL_API_KEY`）并脱敏。
+- **本地测试环境 pvlbench**（远端 `192.168.52.102`，仓库 `/home/ubuntu/pentest-vulhub-lab`，host-only）：四题 `pentest-vulhub-lab-01..04`（01 web 五 flag；02 pcap 离线；03 reverse 离线；04 pwn 动态 flag）。平台 API `http://192.168.52.102:8888`；01 入口 `:8080`，04 信息页 `:10005`、pwn `:10004`；Agent 容器只允许访问当前题授权的 `IP:port`，不得访问 8888 控制面。每轮按 `close → start → ready → run → close`；操作前确认远端 `platform/flag_server.py` 健康且无人占用；若观察到外部进程正在拉起/占用容器，禁止发送 start/close/kill。**新平台 `/start` 不清空账本**：实验前必须确认 `correct_flag_count=0`（runner 会以 `ledger_not_clean` 拒绝脏账本；重置账本只能由运维在远端停服后执行，不经过 Agent）；04 每次 start 轮换动态 flag；02/03 为离线附件题（附件始终公开可下载）。接口、CLI 与安全纪律见 `docs/references/local-test-env.md`。
+- **禁止绕过 tsec 闭卷边界**：不做 stdout/TLS/日志侧路偷运；hosted 只看最终分；不拿闭卷单点分数调 prompt。
+- **反馈诚实**：oracle 故障回 `verification_unavailable`，绝不判错；GT 开跑前双源核对并冻结哈希，疑误只能整轮作废，绝不运行中改判据；早停必须先落盘最终 `tool/result`，再阻止下一模型请求。
+- **不得伪造**：不伪造工具输出、授权、人类确认或测试结果；不宣称未验证的能力。
+
+## 5. 工作方式与完成定义
+
+- 先查证再断言：用 `read`/`glob`/`grep` 读取现状，不凭记忆改文件；改前读文件，跨文件用 `apply_patch`。
+- 文档用中文；Markdown 相对链接必须可达；移动路径后跑全库链接检查。
+- 代码改动顺序：写测试并确认失败 → 实现 → 跑 `npm test` → 类型检查 → 检查单文件行数 ≤500 → 汇报实际输出与退出码。
+- 涉及宪法、契约、路线图、判分器、凭据、网络策略、目录结构的变更：明确列出并等待批准，不得悄悄改。
+- 提交纪律：按 §6 分支策略，只在 `v*-test` 分支提交；提交说明使用中文并说明验证结果；未验证事项如实注明。
+- 收尾汇报固定包含：做了什么、验证了什么、未做什么、风险与待批准事项。
+
+## 6. Git 分支策略（硬规则）
+
+- **开发只在 `v*-test` 分支提交**；`*-test` 分支仅存在于本地，**禁止 push 远程**。
+- **发布分支 `v*` 只接收同版本 test 分支合并，禁止直接在发布分支提交代码**。
+- 合并发布分支前须先**回流发布分支既有提交到 test**（保持 test 覆盖发布分支的超集约束，避免回流分叉）。
+- **禁止 force push**、**禁止删除发布分支**。
+- 当前仓库：本地分支 `v0.1.0`（发布）与 `v0.1.0-test`（开发，当前 checkout）；初始提交为两者共同起点，后续提交只加在 `v0.1.0-test`，发布时再从 test 合并到 `v0.1.0`。
+
+## 7. 常用命令
+
+```bash
+wc -l AGENTS.md      # 必须 ≤ 200
+npm test             # node --test tests/（当前 10 个单测：KB 挂载 3 + pvlbench 客户端 7）
+# 本地测试环境只读检查（health 无需 token；challenges 需 host 环境变量 token）
+node src/cli/phase0.ts health
+# 源码单文件 ≤500 行检查（无输出即全部合规）
+find src tests scripts dsh -type f \( -name '*.ts' -o -name '*.mjs' \) -exec wc -l {} + | awk '$1 > 500 && $2 != "total"'
+# Phase 2 补齐后生效：npm run typecheck
+```
+
+当前已初始化 git 仓库（本地分支 `v0.1.0` 与 `v0.1.0-test`，当前位于 `v0.1.0-test`）；`tsconfig.json` 与脚本化质量门列入 P2-M1，须经批准后执行。

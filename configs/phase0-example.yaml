@@ -1,0 +1,45 @@
+# Zero-Prior 本地测试环境配置样例（pvlbench / pentest-vulhub-lab）
+#
+# 说明：
+# - 当前代码读取 configs/phase0.json（JSON）；本文件是人工样例/字段说明，便于复制与扩展。
+# - 不要把任何 token、模型 key、flag/口令明文写入配置文件；token 只经 host 环境变量注入
+#   （ZP_TARGET_TOKEN / PVLBENCH_TOKEN / BENCHMARK_TOKEN）。
+# - 本地测试环境接口与用法见 docs/references/local-test-env.md。
+
+target:
+  # pvlbench 平台 API（host-only；Agent 容器不得访问）
+  baseUrl: "http://192.168.52.102:8888"
+  # 默认题号；可用 CLI --challenge 覆盖（pentest-vulhub-lab-01..04）
+  uniqueCode: "pentest-vulhub-lab-01"
+  # 默认题目入口（lab-01）；其他题目的入口可由 start 返回的 container_addr 推导
+  entryUrl: "http://192.168.52.102:8080"
+  expectedFlagCount: 5
+  cases:
+    case1:
+      goalFlags: 1
+    case2:
+      goalFlags: 3
+
+knowledge:
+  # 外置共享知识库，不在仓库内；容器内经白名单只读挂载到 /opt/kb
+  path: "/opt/kb/kb-resource-dist"
+  exclude:
+    - "playbook-tsec"            # benchmark 专项策略，绝不进入 Agent 世界
+  treeHash: "47d6d43f45d314b30aabd7f56e15243614792b1c2e1c832239294b2b5fccc8b9"
+
+network:
+  # 当前 agent runner 仅覆盖 lab-01；02/03/04 的按题白名单列入 P2-M1/M2
+  agentAllow:
+    - "192.168.52.102:8080"
+  agentDeny:
+    - "192.168.52.102:8888"
+    - "172.30.0.0/24"
+    - "172.31.0.0/24"
+  internet: false
+  search: false
+
+notes: >-
+  pvlbench 四题本地测试环境（01 web / 02 pcap / 03 reverse / 04 pwn）。
+  新平台 /start 不清空账本（按 flag 指纹保留）；实验前须确认 correct_flag_count=0（runner 会拒绝脏账本）。
+  02/03 为离线附件题；04 每次 start 轮换动态 flag。
+  token 仅经 host 环境变量注入，绝不落盘。

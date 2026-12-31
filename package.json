@@ -1,0 +1,13 @@
+{
+  "name": "zero-prior",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "description": "Zero-Prior: an AI-native, intent-native agent kernel on DeepSeek Harness",
+  "scripts": {
+    "phase0:smoke": "node src/cli/phase0.ts smoke",
+    "phase0:submit": "node src/cli/phase0.ts submit",
+    "phase0:kb": "node src/cli/phase0.ts kb",
+    "test": "node --test tests/"
+  }
+}

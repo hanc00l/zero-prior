@@ -1,0 +1,101 @@
+# Zero-Prior 文档总地图与规范
+
+> 本文件是 `docs/` 唯一总入口。面向 DSH Agent 的作业规范见 [../AGENTS.md](../AGENTS.md)（含四条绝对红线与源码 ≤500 行硬指标）。  
+> 最近整理：2026-12-31 —— 按 **spec / records / reports / references / archive** 五类重组；旧路径迁移见 §5。
+
+## 1. 目录结构
+
+```text
+docs/
+├── README.md                            # 唯一总入口：地图 + 文档规范
+├── spec/                                # 现行规范（Normative，实现与验收依据）
+│   ├── 00-charter.md                    # L1 宪法 v2.0（7 条不变量）
+│   ├── 01-operating-model.md            # L2 接口契约 v1.1
+│   ├── 02-human-bridge.md               # L1 原则补充 + 远期愿景
+│   ├── 03-roadmap.md                    # Phase 2 路线图与验收门
+│   └── 04-project-layout.md             # 工程组织建议稿（待批准后作为 P2-M1 依据）
+├── records/                             # 非规范记录（可追加更新）
+│   ├── phase1-retrospective-and-future.md  # 第一阶段总结、审计与 Phase 2 构想
+│   └── exposure-log.md                  # 本地题接触记录（防过拟合）
+├── reports/                             # 实证报告（只增不改；勘误写文首）
+│   ├── phase0-stage-a-results.md        # Stage A（用例 1/2 首轮）
+│   ├── phase0-stage05-results.md        # Stage 0.5 与代理修复
+│   └── phase0-stage06-results.md        # Stage 0.6 离线多类型任务 O1–O4
+├── references/                          # 背景与资料路径（非契约）
+│   └── prior-art.md                     # 缘起、取舍、历史概念映射与本地资料路径
+└── archive/                             # 历史原文（不可变；冲突时以现行规范为准）
+    ├── decision-log-d1-d20.md           # D1–D20 决策原文
+    └── review-v0.9-and-next-plan.md     # v0.9 只读复核底稿
+```
+
+## 2. 阅读顺序
+
+1. 先读 [../AGENTS.md](../AGENTS.md)（作业红线）与本文件（文档地图）。
+2. 现行规范：[spec/00-charter.md](spec/00-charter.md) → [spec/01-operating-model.md](spec/01-operating-model.md) → [spec/03-roadmap.md](spec/03-roadmap.md) → [spec/04-project-layout.md](spec/04-project-layout.md)；[spec/02-human-bridge.md](spec/02-human-bridge.md) 为长期愿景补充。
+3. 了解背景与复盘：[records/phase1-retrospective-and-future.md](records/phase1-retrospective-and-future.md)、[records/exposure-log.md](records/exposure-log.md)。
+4. 查证实证结果：[reports/](reports/)。
+5. 考古历史：[archive/](archive/)；**不得**把其中的旧字段、旧参数、一次性审批或旧路径当作现行约定。
+
+## 3. 文档清单
+
+### 3.1 现行规范（spec/）
+
+| 文件 | 层级 | 内容 |
+|---|---|---|
+| [spec/00-charter.md](spec/00-charter.md) | L1 宪法 v2.0 | 一句话宪法、**7 条不变量**、三层分离规则、D1–D20 归属映射、非目标（无运行参数） |
+| [spec/01-operating-model.md](spec/01-operating-model.md) | L2 契约 v1.1 | Brief v1、submit 参数/返回/门卫不变量、早停时序、Evaluator 上岗门槛、RunConfig/Manifest/metrics 契约（含明确标注的 v1.2 待确认提案） |
+| [spec/02-human-bridge.md](spec/02-human-bridge.md) | L1 原则补充 + 远期愿景 | Human Bridge 六能力、协议与物理动作愿景、Phase 0 关闭与第三方红线边界 |
+| [spec/03-roadmap.md](spec/03-roadmap.md) | Phase 2 路线图 | P2-M0～M4 里程碑、退出验收门、tsec 双形态既定约束、不做清单 |
+| [spec/04-project-layout.md](spec/04-project-layout.md) | 工程组织建议稿 | 仓库边界、推荐目录与模块分层、质量门、KB 外置、现有→目标迁移映射；待批准后作为 P2-M1 实施依据 |
+
+### 3.2 非规范记录（records/）
+
+- [records/phase1-retrospective-and-future.md](records/phase1-retrospective-and-future.md)：第一阶段全量复盘、实验台账（含作废轮）、代码/文档审计、**六个新思路**与 Phase 2 构想。
+- [records/exposure-log.md](records/exposure-log.md)：本地题接触记录；入表题目只作**练习集**，不作泛化留出证据。
+
+### 3.3 实证报告（reports/）
+
+| 文件 | 覆盖阶段 | 备注 |
+|---|---|---|
+| [reports/phase0-stage-a-results.md](reports/phase0-stage-a-results.md) | Stage A 首轮（用例 1/2） | 文首含 2026-12-31 只读复核勘误与 KB 挂载路径口径勘误 |
+| [reports/phase0-stage05-results.md](reports/phase0-stage05-results.md) | Stage 0.5 契约修复 + P-Proxy 代理修复 | 记录 pre-step 干净早停、Node 26 默认 5s socket timeout 根因、case2 3/3 |
+| [reports/phase0-stage06-results.md](reports/phase0-stage06-results.md) | Stage 0.6 离线多类型任务（O1–O4） | 正式轮 4/4 n=1 达成；保留 O1 中止预检轮、O3 验证器污染轮说明；答案明文已脱敏 |
+
+### 3.4 参考背景（references/）
+
+- [references/prior-art.md](references/prior-art.md)：mirrorStrike 重开缘起、superagent / muteki / DSH 取舍、历史概念映射；§11 本地材料列出全部本机绝对路径（含共享 KB、本地靶场、DSH 安装）。
+- [references/local-test-env.md](references/local-test-env.md)：本地测试环境 pvlbench（四题平台）的端口、鉴权、账本与启停语义、附件哈希、API 速查、项目内接口/CLI 用法与安全纪律。
+
+### 3.5 历史归档（archive/）
+
+- [archive/decision-log-d1-d20.md](archive/decision-log-d1-d20.md)：D1–D20 决策**原文完整存档**（含一次性 smoke 审批单等历史措辞）。
+- [archive/review-v0.9-and-next-plan.md](archive/review-v0.9-and-next-plan.md)：v0.9 只读复核底稿；旧状态描述与旧路径保留历史原貌，不作现行依据。
+
+## 4. 文档规范（新增/移动文档时遵守）
+
+1. **唯一入口**：`docs/README.md`；其余文档必须归入 `spec/`、`records/`、`reports/`、`references/`、`archive/` 五类之一，禁止在 `docs/` 根目录新增散落文件。
+2. **命名**：文件与目录使用小写 kebab-case；仅 `spec/` 使用两位数字前缀 `NN-name.md` 表达阅读顺序（现有 00–04，新规范顺延 05…）；其他类别不加数字前缀。`reports/` 按阶段命名（`phase0-stage*-results.md`），历史文件名保留原样。
+3. **分层职责**：
+   - `spec/`：现行规范（宪法 / 契约 / 路线 / 组织）；改动需版本化并说明影响；
+   - `records/`：复盘、接触台账等非规范记录；可追加更新；
+   - `reports/`：实证结果，只增不改；勘误写在文首并注明日期；
+   - `references/`：背景、资料与本地绝对路径；不构成契约；
+   - `archive/`：历史原文，不可修改；保留旧路径/旧字段原貌，不作为现行依据。
+4. **链接**：仓库内文档互链一律用相对链接；引用宿主机本地资产用 `/opt/...` 绝对路径（并确保存在）；禁止死链。移动/改名文档后必须同步更新 `docs/README.md`、仓库 `README.md`、`AGENTS.md`、`references/prior-art.md` 中的本地路径，并重跑全库链接检查。
+5. **内容边界**：禁止写入 token、模型 key、真实 flag/口令/答案明文、凭据；禁止放入 KB 副本与运行产物；确需附件时放 `docs/assets/` 并先在本文件登记。
+6. **写作纪律**：规范类中文、先结论后细节；历史数字与作废轮次如实保留并标明口径，不粉饰、不使用未脱敏答案。
+
+## 5. 旧路径迁移表（2026-12-31）
+
+| 旧路径 | 新路径 |
+|---|---|
+| `docs/00-charter.md` | `docs/spec/00-charter.md` |
+| `docs/01-operating-model.md` | `docs/spec/01-operating-model.md` |
+| `docs/02-human-bridge.md` | `docs/spec/02-human-bridge.md` |
+| `docs/03-roadmap.md` | `docs/spec/03-roadmap.md` |
+| `docs/04-project-layout.md` | `docs/spec/04-project-layout.md` |
+| `docs/phase1-retrospective-and-future.md` | `docs/records/phase1-retrospective-and-future.md` |
+| `docs/exposure-log.md` | `docs/records/exposure-log.md` |
+| `docs/zero-prior-design.md` | 已删除（旧单文件重定向占位；请直接使用 `docs/README.md`） |
+
+> `docs/reports/*`、`docs/references/*`、`docs/archive/*` 路径未变。归档文档中出现的旧路径提及属于历史原文，不做改写。

@@ -1,0 +1,42 @@
+# Zero-Prior Phase 2 路线图（第一阶段收口版）
+
+> 依据：[phase1-retrospective-and-future.md](../records/phase1-retrospective-and-future.md)（第一阶段全量复盘与六个新思路）。  
+> 本文取代早期版本 roadmap 中“文档拆分待确认 / Stage 0.5 待批准 / Stage 0.6 待批准”等已完成事项的旧表述。  
+> 执行纪律：遵循宪法第七条 Spec Gate —— 每个里程碑完成后停下汇报，经用户批准再进下一里程碑；一次性 smoke 次数写进当次审批，不写进宪法。
+
+## 0. 第一阶段已完成（存档索引）
+
+- 契约奠基与确认：宪法 D1–D20（现归档至 [archive/decision-log-d1-d20.md](../archive/decision-log-d1-d20.md)，原则与契约已收编至宪法 v2 与契约 v1.1）。
+- Stage A（本地用例 1/2 跑通，发现压 flag 与早停问题）：[reports/phase0-stage-a-results.md](../reports/phase0-stage-a-results.md)。
+- Stage 0.5 与代理修复、case2 3/3 干净早停：[reports/phase0-stage05-results.md](../reports/phase0-stage05-results.md)。
+- Stage 0.6 多类型离线任务（O1–O4 正式轮 4/4 n=1 达成，含作废轮记录）：[reports/phase0-stage06-results.md](../reports/phase0-stage06-results.md)。
+- 接触记录（防过拟合）：[exposure-log.md](../records/exposure-log.md)。
+- 工程组织收口（2026-12-31）：目录与架构建议 [04-project-layout.md](04-project-layout.md)、DSH 作业规范 [AGENTS.md](../../AGENTS.md)；知识库外置共享至 `/opt/kb/kb-resource-dist`（排除 `playbook-tsec`）并移除仓库内 `kb-clean/` 副本；建立 `tests/` 与首套单测。
+- 文档目录规范化（2026-12-31）：`docs/` 重组为 `spec/`、`records/`、`reports/`、`references/`、`archive/` 五类并固化文档规范，见 [docs/README.md](../README.md)（旧路径迁移表见其 §5）。
+- 本地测试环境接入（2026-12-31）：远端 `192.168.52.102` 升级为四题 pvlbench（01 web / 02 pcap / 03 reverse / 04 pwn）；项目接入客户端、CLI 与账本清洁防护，用法见 [local-test-env.md](../references/local-test-env.md)；实验口径仍按各里程碑审批执行。
+
+## 1. 里程碑总表
+
+| 里程碑 | 目标 | 核心交付 | 退出验收门（达标后停下汇报） |
+|---|---|---|---|
+| **P2-M0 文档分层与工程组织收口** | 三层分离、消除旧文矛盾、明确仓库与外部资产边界 | 宪法 v2.0、契约 v1.1、本文档、总地图、04 目录与架构建议、AGENTS.md、archive/reports 归档、docs 五类目录规范；KB 外置与首套单测 | **已完成** |
+| **P2-M1 统一运行时与可信 Oracle 底座** | 消灭跨容器 HTTP 代理粘合层故障与判分器自伤 | 按 [04-project-layout.md](04-project-layout.md)（待批准）收敛模块；同一容器内 TS Supervisor（进程内 DSH Agent 驱动，local/hosted 共用）；砍自研 LLM 转发代理与旧 agent-runner；RunConfig 外置；setuid 权限隔离 proof 验证器；判分器上岗测试夹具；指标脚本硬化；补 tsconfig strict 与 git 基线 | 本地 lab 用例 1/2 各 1 次 smoke（每轮 close→start→close）均 goalReached、metricsValid=true、0 悬空、0 达标后模型步 |
+| **P2-M2 模型原生先验图谱与自建随机 flag 泛化池** | 研究模型原生先验与“规则事实”纠偏（Zero-Prior 核心科学目标） | 12–20 个随机 flag 自建本地题（练习/留出分离）；Model Prior Atlas 目录；H4 消融（错误提交不扣分规则事实的透明声明）验证；自发分工触发条件实验 | 在练习集得到 H4 结果，并在**未调参的留出集**验证是否迁移；形成 Phase 2 中期研究汇报 |
+| **P2-M3 与 mirrorStrike 受控对照** | 回答“重构是否更好/更省” | 同模型同 thinking 的默认产品对默认产品 A/B；优先测自建随机 flag 留出池与未接触题；指标含 solve、逐 flag 首见→提交滞后、cache 后成本、误完成 | 完成约定样本（如每题 n=3 起）并给出含可供性差异声明的对照报告 |
+| **P2-M4 tsec local 开卷适配与 hosted 闭卷出分** | 业务目标：tsec benchmark 高分 | tsec local start/close/submit、VPN、`IP:port` 白名单、平台原因透传与交旗门卫、极简确定性外层调度（无难度标签进简报）；hosted ≤3GiB all-in-one 镜像、key 烘镜像、网关后缀幂等改写 | 先在 tsec local 跑通闭环并记录开卷 exposure-log；再将冻结候选包提交 hosted 闭卷终审（只看最终分，不做 prompt 爬山） |
+
+## 2. tsec 双形态的关键既定约束（来自已确认事实，落地 P2-M4 时遵循）
+
+> P2-M1 起的目录与模块边界建议以 [04-project-layout.md](04-project-layout.md) 为准（待用户批准后生效）；KB 权威位置为 `/opt/kb/kb-resource-dist`（与 mirrorStrike 兼容共用，排除 `playbook-tsec`），仓库不保存副本。
+
+1. **local（开卷）与 hosted（闭卷）的性质差异**：local 有完整日志和过程可看、题集有限、用于调试归因（接触题记入 exposure-log）；hosted 严格闭卷——平台改版后 `status/result/model-usage` 查询接口也已不可用，**只能看最终分数、无任何过程查看路径，且不做任何外部日志侧路**。hosted 分数只用来比较冻结的完整候选包，绝不单轮归因。
+2. **共享 IP+端口**：出站白名单精确到 `IP:port`（由 `/start` 返回的 `container_addr` 编译），绝不按整个共享 IP 放行导致串题；Agent 简报只正向声明本题授权实例范围。
+3. **hosted key 与网关改写**：key 打包进镜像专用 0600 配置（不入 git，镜像包视为含密制品）；Supervisor 启动 DSH 前用纯函数把官方 `https://api.deepseek.com/anthropic` 幂等改写为 `http://api.deepseek.com.tsecbench.gw/anthropic`（host 加 `.tsecbench.gw`、`https`→`http`、保留 `/anthropic` 路径），使 DSH 请求 origin 与 key 释放 origin 匹配；容器内无需自研 HTTP LLM 代理。
+4. **凭据最小暴露**：平台 token 只在 Supervisor/Oracle 侧内存持有，spawn Agent 子进程/工具时清理敏感环境变量（子进程 env 白名单）。
+
+## 3. Phase 2 不做清单
+
+- 不建 PG/Redis/任务图/多表账本/影子账本；
+- 不建角色预设库、LLM Planner、Arena Lead；
+- 不预建 Bridge 配额/票据/凭据代理保险库/物理动作硬件通道（愿景见 [02-human-bridge.md](02-human-bridge.md)）；
+- 不做运行期 scope/goal 热修改，不做 hosted 过程偷运侧路，不用单轮跑分直接改默认契约。

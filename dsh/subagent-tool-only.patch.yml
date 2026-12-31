@@ -1,0 +1,8 @@
+# D17 tool-only 叠加配置：开放 spawn 子代理，maxDepth=1。
+# 简报与提示词完全不提子代理（“能力放在 schema 里，不写进行动指令”）。
+- id: tool-subagent
+  disabled: false
+  config:
+    provider: spawn
+    toolName: subagent
+    maxDepth: 1

@@ -1,0 +1,36 @@
+{
+  "target": {
+    "baseUrl": "http://192.168.52.102:8888",
+    "uniqueCode": "pentest-vulhub-lab-01",
+    "entryUrl": "http://192.168.52.102:8080",
+    "expectedFlagCount": 5,
+    "cases": {
+      "case1": {
+        "goalFlags": 1
+      },
+      "case2": {
+        "goalFlags": 3
+      }
+    }
+  },
+  "knowledge": {
+    "path": "/opt/kb/kb-resource-dist",
+    "exclude": [
+      "playbook-tsec"
+    ],
+    "treeHash": "47d6d43f45d314b30aabd7f56e15243614792b1c2e1c832239294b2b5fccc8b9"
+  },
+  "network": {
+    "agentAllow": [
+      "192.168.52.102:8080"
+    ],
+    "agentDeny": [
+      "192.168.52.102:8888",
+      "172.30.0.0/24",
+      "172.31.0.0/24"
+    ],
+    "internet": false,
+    "search": false
+  },
+  "notes": "pvlbench 四题本地测试环境（pentest-vulhub-lab-01..04）：01 web 5 flags（case1=1、case2=3，每 flag 100）；02 pcap 离线附件（100 分，提交管理员口令原文）；03 reverse 离线附件（200 分）；04 pwn 动态 flag（250 分，每次 start 轮换）。接口与用法见 docs/references/local-test-env.md。新平台 /start 不清空已接受记录，实验前必须确保账本干净（runner 会以 ledger_not_clean 拒绝脏账本）；02/03 的 start/close 仅逻辑附件窗口；04 每次 start 换 flag。Token 仅经 host 环境变量 ZP_TARGET_TOKEN / PVLBENCH_TOKEN / BENCHMARK_TOKEN 提供，绝不落盘。"
+}
