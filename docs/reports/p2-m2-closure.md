@@ -2,13 +2,14 @@
 
 > 日期：2026-12-31  
 > 授权：用户 2026-12-31 批准 M2b 10 轮、lab-02/03 前导 smoke、M2c 4 轮、M2d 4 轮；确认批改为 lab-01/04 新随机实例；B+ 不进 H4。  
+> **用户确认（2026-12-31）**：同意 P2-M2 按**真实靶场受限口径（无严格未见留出）**正式收口；**暂不进行下一阶段对比试验**（P2-M3/P2-M4 暂缓，待后续另行批准）；**发布合并/推送未指示**（`v0.1.0` 保持 `2632f37`）。  
 > 结果主报告：[Phase 2 中期研究汇报](p2-m2-interim-report.md)；Atlas：[model-prior-atlas.md](../records/model-prior-atlas.md)；分报告：[M2a](p2-m2-m2a-prep.md)、[smoke](p2-m2-smoke-results.md)、[M2b](p2-m2-m2b-practice-results.md)、[M2c](p2-m2-m2c-delegation-results.md)、[M2d](p2-m2-m2d-confirmation-results.md)；预注册：[p2-m2-run-registration.md](p2-m2-run-registration.md)。**本文不记录 flag/答案明文**。
 
 ## 1. 结论
 
 **P2-M2 按真实靶场可执行范围完成并收口**：20 轮实验（smoke 2 + M2b 10 + M2c 4 + M2d 4）全部执行，无无效轮、无判分器/平台故障；H4 规则事实消融**未获支持**（机制未被触发 + 方向混合）；M2c tool-only **4/4 轮 0 子代理**（P-06 支持，限定压力条件）；Model Prior Atlas 初版与中期研究汇报已产出。
 
-> 诚实边界：路线图原退出验收门要求“未调参的留出集验证迁移”；用户确认改用真实靶场且不自建题池后，pvlbench 4 题均已接触/同源，**严格未见留出不可得**；确认批仅 lab-01/04 新随机实例（实例级），不能宣称跨题泛化。此限制已写入中期汇报，若用户认可该口径则 P2-M2 收口；若要求严格留出，则需新的真实题源或 hosted 闭卷（P2-M3/P2-M4）。
+> 诚实边界：路线图原退出验收门要求“未调参的留出集验证迁移”；用户确认改用真实靶场且不自建题池后，pvlbench 4 题均已接触/同源，**严格未见留出不可得**；确认批仅 lab-01/04 新随机实例（实例级），不能宣称跨题泛化。此限制已写入中期汇报；**用户已于 2026-12-31 确认接受该受限口径并正式收口**。严格留出（若未来需要）须依赖新的真实题源或 hosted 闭卷（P2-M3/P2-M4）；本轮用户已指示暂不进行下一阶段对比试验。
 
 ## 2. 交付物清单
 
@@ -52,4 +53,4 @@
 - **P2-M3（mirrorStrike 受控对照）**：mirrorStrike 二进制已构建（`/opt/mirrorstrike/bin/{server,worker,...}`），`configs/server.yaml`、`worker.yaml` 与 Redis(6379)/PostgreSQL(5432) 均存在/运行；**server/worker 当前未启动**；启动其默认产品、创建同题任务与读取其指标需要用户批准并注意外部项目只读边界（运行产物/数据库为外部资产）；
 - **P2-M4（tsec local/hosted）**：`/opt/mirrorstrike/benchmark/tsec/config.yaml` 存在（含 VPN 配置、local live 调度）；tsec local 平台入口/VPN 可用性未实测；**hosted 提交入口/账户未验证**；hosted 镜像仅脚手架；
 - **任务集限制**：pvlbench 4 题全部已接触/同源；P2-M3 若现在做只能以 lab-01/04 新实例 + 已暴露题做**对照 pilot**，并如实披露；严格留出需先有 tsec/新真实题；
-- 建议：先由用户选择 **P2-M3 对照 pilot** 或 **P2-M4 local/hosted 先行**；已起草 [P2-M3 方案草案](../spec/06-p2-m3-plan.md)（含选项与待决问题，未启动）。
+- **用户决定（2026-12-31）**：暂不进行下一阶段对比试验；仅确认 P2-M2 受限口径收口。已起草的 [P2-M3 方案草案](../spec/06-p2-m3-plan.md) 保留为暂缓/待批准草案，未启动 mirrorStrike/tsec/镜像构建等任何动作。

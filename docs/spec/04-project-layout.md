@@ -86,7 +86,7 @@
 - 本地测试环境接入（2026-12-31）：远端 pvlbench 升级为四题（01–04）；`src/targets/local-lab.ts` 对齐题单/附件/启停/提交/健康检查与账本清洁检查，CLI 新增 `health/challenges/attachments/attachment/start/close/submit --challenge`；用法与安全纪律见 [references/local-test-env.md](../references/local-test-env.md)。
 - P2-M1.0 技术验证（2026-12-31）：A 路线 SDK JSON-RPC 运行时探针通过（1 次模型请求、0 额外模型步、无 LlmProxy）；自然法则 Oracle 容器夹具 2 阳性 + 4 阴性通过；见 [reports/p2-m1-readiness-validation.md](../reports/p2-m1-readiness-validation.md)。
 - 真实靶场运维与 O3 重跑（2026-12-31，用户补充）：用户提供运维入口（`ssh ubuntu@192.168.52.102` 公钥免密；`/home/ubuntu/pentest-vulhub-lab`）并授权 host 侧按需运维（见 [local-test-env.md](../references/local-test-env.md) §9、[target-ops-log.md](../records/target-ops-log.md)）；O3 真机重跑通过（见 [reports/p2-m2-o3-rerun.md](../reports/p2-m2-o3-rerun.md)）；P2-M2 方案草案（真实靶场版、不自建题池，待批准）见 [05-p2-m2-research-plan.md](05-p2-m2-research-plan.md)。
-- P2-M2 收口（2026-12-31）：按真实靶场受限口径收口（严格未见留出未达成）；H4 未获支持、P-06 强线索、Atlas 初版；收口报告 [reports/p2-m2-closure.md](../reports/p2-m2-closure.md)；下一阶段 [06-p2-m3-plan.md](06-p2-m3-plan.md)（草案，待批准）。
+- P2-M2 收口（2026-12-31）：按真实靶场受限口径收口（严格未见留出未达成）；H4 未获支持、P-06 强线索、Atlas 初版；收口报告 [reports/p2-m2-closure.md](../reports/p2-m2-closure.md)；用户确认收口并指示暂不进行下一阶段对比试验，[06-p2-m3-plan.md](06-p2-m3-plan.md) 暂缓/待批准。
 - P2-M2 实验执行（2026-12-31）：20 轮真实靶场（smoke 2 + M2b 10 + M2c 4 + M2d 4）完成；H4 未获支持、M2c 4/4 轮 0 子代理（P-06 强线索）；Atlas 初版与中期汇报见 [reports/p2-m2-interim-report.md](../reports/p2-m2-interim-report.md)、[records/model-prior-atlas.md](../records/model-prior-atlas.md)；M2b prompt 9.21M（≤12M），20 轮合计约 23.5M；默认 Brief/契约/delegation 未改。
 - P2-M2 M2a 准备（2026-12-31，用户“go on”）：**H4 三臂**（`--arm A|B|B+`；修正现行 Brief v1 已含规则事实的事实）、`lab-02/03` 离线平台 case（附件下载/账本/close/answer 路由）、提交/时序指标扩展；39 测试通过；**未跑 Agent 实验**；见 [reports/p2-m2-m2a-prep.md](../reports/p2-m2-m2a-prep.md)。
 - 目录/配置收敛与 hosted 打包准备（2026-12-31，用户确认继续）：`src/host/` 拆分迁入 `src/world|metrics|oracle|targets` 并删除、单测归入 `tests/unit/`、`empty/` 删除改 `--tmpfs` 掩码；配置拆为 `configs/targets/local-lab.json` + `configs/runs/local-lab-default.json`（`src/world/config.ts` + `src/contract/run-config.ts`）；新增 gateway 改写纯函数、Supervisor `ZP_RUN_MODE=hosted` 接线与 `docker/hosted/` 脚手架（镜像未构建，待 P2-M4）；见 [reports/p2-m2-convergence-hosted-prep.md](../reports/p2-m2-convergence-hosted-prep.md)。
@@ -240,7 +240,7 @@
 3. **统一 Supervisor**：删除 `llm-proxy.ts` / `agent-runner.ts`，经官方 SDK JSON-RPC 启动并驱动 DSH runtime 子进程（P2-M1.0 已验证）；local/hosted 共用；早停落盘顺序写成测试。
 4. **自然法则 Oracle（已完成）**：`pwn-verifier.ts` 已删除并由 `src/oracle/natural-law.ts`（setuid proof）替代；夹具 2 阳性 + 4 阴性通过；**O3 真机重跑已通过**（2026-12-31，见 [reports/p2-m2-o3-rerun.md](../reports/p2-m2-o3-rerun.md)）。
 5. **指标与配置外置（基本完成）**：`run-metrics` 已迁入 `src/metrics/derive.ts`（时间窗/`metricsValid` 硬门完成）；`empty/` 已移除；`configs/targets` + `configs/runs` 配置拆分与 `src/contract/run-config.ts` + `src/world/config.ts` 已完成；`src/cli/` 拆分与 `container.ts` 进一步拆分留待后续；hosted 打包脚手架见 `docker/hosted/`（镜像未构建）。
-6. **P2-M2（真实靶场版，草案待批准）**：按用户 2026-12-31 补充**不自建 `tasks/` 题池**；按 [05-p2-m2-research-plan.md](05-p2-m2-research-plan.md) 在 pvlbench 真实靶场执行 H4/Atlas/自发分工批次；本地靶场运维按授权执行并记录 [target-ops-log.md](../records/target-ops-log.md)。
+6. **P2-M2（真实靶场版，已完成并收口）**：按用户 2026-12-31 补充**不自建 `tasks/` 题池**；已在 pvlbench 真实靶场执行 20 轮（smoke + H4 练习/确认 + 分工观察）并收口（[p2-m2-closure.md](../reports/p2-m2-closure.md)）；用户指示暂不进行下一阶段对比试验，P2-M3/P2-M4 暂缓待批准。
 
 ---
 
@@ -255,6 +255,6 @@
 
 ## 7. 待用户拍板
 
-1. P2-M1 已收口并合并到 `v0.1.0`；O3 真机重跑通过；目录/配置收敛与 hosted 打包准备（脚手架）完成；**P2-M2 已按真实靶场受限口径收口**（H4 未获支持、P-06 强线索、Atlas 初版；见 [reports/p2-m2-closure.md](../reports/p2-m2-closure.md)）；**P2-M3 受控对照方案草案（含 P2-M4 前置评估）待用户批准**（[06-p2-m3-plan.md](06-p2-m3-plan.md)）；hosted 镜像构建/平台对接留待 P2-M4。
+1. P2-M1 已收口并合并到 `v0.1.0`；O3 真机重跑通过；目录/配置收敛与 hosted 打包准备（脚手架）完成；**P2-M2 已按真实靶场受限口径收口**（H4 未获支持、P-06 强线索、Atlas 初版；见 [reports/p2-m2-closure.md](../reports/p2-m2-closure.md)）；**暂不进行下一阶段对比试验**（用户 2026-12-31 确认 P2-M2 受限口径收口；[06-p2-m3-plan.md](06-p2-m3-plan.md) 暂缓/待批准；P2-M3/P2-M4 待后续另行批准）；hosted 镜像构建/平台对接留待 P2-M4。
 2. `git init`、`tsconfig.json`（strict）、依赖/锁文件、`scripts/check-docs.ts` / `check-secrets.ts` 均已完成；本地靶场运维按用户 2026-12-31 授权执行并记 [target-ops-log.md](../records/target-ops-log.md)。
 3. `empty/` 已删除（改用只读 tmpfs 掩码）；平台附件接口已接入；`tasks/` 自建题池按用户 2026-12-31 补充暂缓（P2-M2 改真实靶场）；`configs/runs/` 已落地默认 RunConfig，P2-M2 批次 RunConfig 待方案批准后加入；本地副本替换排期待定。
