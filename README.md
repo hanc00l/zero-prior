@@ -20,7 +20,7 @@
 - **项目目录与架构组织（建议稿）**：[docs/spec/04-project-layout.md](docs/spec/04-project-layout.md)
 - **第一阶段总结与第二阶段构想（主复盘文档）**：[docs/records/phase1-retrospective-and-future.md](docs/records/phase1-retrospective-and-future.md)
 - **Phase 2 路线图**：[docs/spec/03-roadmap.md](docs/spec/03-roadmap.md)
-- **第一阶段验证报告**：[Stage A](docs/reports/phase0-stage-a-results.md) · [Stage 0.5 与代理修复](docs/reports/phase0-stage05-results.md) · [Stage 0.6](docs/reports/phase0-stage06-results.md)
+- **验证报告**：[Stage A](docs/reports/phase0-stage-a-results.md) · [Stage 0.5 与代理修复](docs/reports/phase0-stage05-results.md) · [Stage 0.6](docs/reports/phase0-stage06-results.md) · [P2-M1.0 技术验证](docs/reports/p2-m1-readiness-validation.md)
 
 ## 目录与外部资产（摘要）
 
@@ -75,7 +75,7 @@ node src/cli/phase0.ts submit --challenge pentest-vulhub-lab-01 --flag '<flag>'
   - `src/host/run-metrics.ts` 的多会话时间窗过滤尚待按契约 v1.1 §6.3 硬化（第一阶段报告中的 Stage A 指标已用一次性脚本按时间窗重算校准）；
   - 知识库挂载已改为读取 `config.knowledge.path`（`/opt/kb/kb-resource-dist`）并按 `exclude` 白名单逐项只读挂载，由 `tests/kb-mounts.test.ts` 覆盖；
   - pvlbench 客户端（题单/附件/启动/关闭/提交/健康检查/账本清洁检查）由 `tests/local-lab.test.ts` 以本地 stub 覆盖，不访问远端。
-- **Phase 2 收敛方向（见复盘思路六与目录建议）**：统一为“容器内单一 TS Supervisor（进程内驱动 DSH Agent）+ 容器外薄 Truth Oracle”，local 与 hosted 共用同一套 Supervisor，砍掉自研 LLM 转发代理，用自然法则 Oracle 替代 strace 解析器，预计代码量回落到约 900–1,300 行。
+- **Phase 2 收敛方向（P2-M1.0 已验证 A 路线）**：统一为“容器内 TS Supervisor + 受管 DSH runtime 子进程（官方 `@deepseek-ai/dsh-sdk-client` stdio JSON-RPC）+ 容器外薄 Truth Oracle”，local 与 hosted 共用同一套 Supervisor；砍掉自研 LLM 转发代理，用 setuid proof 的自然法则 Oracle 替代 strace 解析器；进程内 `runProfile` 仅备选。验证结果见 [P2-M1.0 报告](docs/reports/p2-m1-readiness-validation.md)。
 
 ### 现有命令（仅供审计/手动复现，运行前须获 Spec Gate 授权并确认靶场空闲）
 

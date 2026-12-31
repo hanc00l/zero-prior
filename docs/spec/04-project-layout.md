@@ -12,8 +12,8 @@
 |---|---|
 | 仓库边界 | 仓库只放代码、文档、测试、配置模板、DSH 资产；**知识库、题目素材、凭据、运行产物、靶场环境均不入库** |
 | 知识库 | 权威位置 `/opt/kb/kb-resource-dist`（与 mirrorStrike 兼容共用）；Zero-Prior 内置默认排除 `playbook-tsec`（配置可追加排除项）；容器内只读挂载到中性路径 `/opt/kb` |
-| 运行架构 | 容器内**单一 TypeScript Supervisor**（进程内驱动 DSH Agent）+ 容器外**薄 Truth Oracle**；local 与 hosted 共用同一套 Supervisor 代码 |
-| 模型连接 | DSH 原生适配器直连模型端点；local 注入限额测试 key，hosted 用纯函数改写网关 URL；**不再自研 LLM 转发代理** |
+| 运行架构 | 容器内**单一 TypeScript Supervisor** + **受管 DSH runtime 子进程**（官方 `@deepseek-ai/dsh-sdk-client` stdio JSON-RPC；P2-M1.0 已验证 A 路线）+ 容器外**薄 Truth Oracle**；local 与 hosted 共用同一套 Supervisor 代码；进程内 `runProfile` 仅备选 |
+| 模型连接 | DSH 原生适配器直连模型端点；local 注入限额测试 key 并放行模型端点 `IP:port`，hosted 用纯函数改写网关 URL；**不再自研 LLM 转发代理** |
 | 模块切分 | `src/contract`（薄契约纯函数）/ `supervisor` / `world` / `oracle` / `targets` / `metrics` / `cli` |
 | 质量门 | TypeScript strict + TDD；判分器 ≥2 阳性 + ≥3 阴性夹具；文档链接检查；密钥/GT 零落盘；`metricsValid` 非空硬门 |
 | 当前阶段 | 第一阶段收口、Spec Gate；未获明确批准不改运行代码、不启动实验 |
@@ -77,6 +77,7 @@
 - 新增 `AGENTS.md` 与本文档；其余目录暂不搬动。
 - 文档目录规范化（2026-12-31）：`docs/` 重组为 `spec/`、`records/`、`reports/`、`references/`、`archive/` 五类，删除 `zero-prior-design.md` 重定向占位；全库链接与 `prior-art.md` 本地路径已同步，规范见 [docs/README.md](../README.md)。
 - 本地测试环境接入（2026-12-31）：远端 pvlbench 升级为四题（01–04）；`src/targets/local-lab.ts` 对齐题单/附件/启停/提交/健康检查与账本清洁检查，CLI 新增 `health/challenges/attachments/attachment/start/close/submit --challenge`；用法与安全纪律见 [references/local-test-env.md](../references/local-test-env.md)。
+- P2-M1.0 技术验证（2026-12-31）：A 路线 SDK JSON-RPC 运行时探针通过（1 次模型请求、0 额外模型步、无 LlmProxy）；自然法则 Oracle 容器夹具 2 阳性 + 4 阴性通过；见 [reports/p2-m1-readiness-validation.md](../reports/p2-m1-readiness-validation.md)。
 - Git 初始化与发布规范（2026-12-31）：建立本地仓库与 `v0.1.0` / `v0.1.0-test` 分支（当前 `v0.1.0-test`），加入 MIT `LICENSE`、完善 `.gitignore`、补充 `configs/*-example.yaml` 样例；分支策略见 [AGENTS.md](../../AGENTS.md) §6 与 [configs/README.md](../../configs/README.md)。
 
 ---
@@ -104,7 +105,7 @@
 ├── scripts/                  # 离线质量工具：check-docs、check-secrets、kb-hash、run-ledger
 ├── src/
 │   ├── contract/             # L2 薄契约与纯函数（零 I/O）：Brief、submit 协议、RunConfig、gateway 改写
-│   ├── supervisor/           # 容器内 Supervisor：进程内驱动 DSH Agent、submit 工具、早停
+│   ├── supervisor/           # 容器内 Supervisor：经官方 SDK 启动/驱动 DSH runtime 子进程、submit 插件与早停
 │   ├── world/                # 世界装配（host 侧）：容器、网络、KB 挂载、DSH profile
 │   ├── oracle/               # Truth Oracle（受信侧）：平台适配、自然法则证明、GT 锁、反馈收敛
 │   ├── targets/              # 目标适配器：local-lab、offline、tsec
@@ -124,7 +125,7 @@
 | 目录 | 职责 | 允许依赖 | 明确不做 |
 |---|---|---|---|
 | `src/contract/` | 把 L2 契约变成类型与纯函数：Brief 拼接、submit 协议、RunConfig schema/校验、`rewriteGatewayUrl` | 仅 Node 标准库纯函数；零业务 I/O | 不读环境变量、不连网络、不碰 DB/文件系统 |
-| `src/supervisor/` | 容器内单进程 Supervisor：初始化 DSH、进程内创建/驱动 Agent、注册 `submit` 工具、达标后干净早停 | `contract`、DSH SDK/服务 | 不持有平台 token/GT；不解析 headless exit code |
+| `src/supervisor/` | 容器内 Supervisor：经官方 SDK JSON-RPC 启动并驱动 DSH runtime 子进程、加载 submit 插件、达标后干净早停 | `contract`、`@deepseek-ai/dsh-sdk-client` | 不持有平台 token/GT；不解析 headless exit code；不默认进程内嵌入 DSH |
 | `src/world/` | 启动器侧世界装配：容器、网络白名单、KB 白名单只读挂载、工作区、DSH profile | `contract` | 不实现判分逻辑、不写方法提示 |
 | `src/oracle/` | 外部真值：平台 lab/tsec 提交适配、自然法则 proof 判分、GT 哈希锁、反馈措辞 | `contract`、`targets` | 不向模型暴露内部检查步骤名；不运行时改判据 |
 | `src/targets/` | 目标生命周期与题目适配器（close→start→ready→run→close） | `contract` | 不承载任务说明文案 |
@@ -142,9 +143,9 @@
 ```text
 外部 / 受信侧（host launcher 或平台）                         Agent 世界（容器）
 ┌──────────────────────────────┐                    ┌────────────────────────────────────┐
-│ RunConfig 装载与哈希          │                    │ 同一个 TS Supervisor（单进程）       │
-│ 容器/网络/挂载装配            │  ① 冻结 Brief ───▶ │  • 进程内驱动 DSH Agent（SDK/ctx）    │
-│ Truth Oracle：                │                    │  • 进程内 submit 工具                │
+│ RunConfig 装载与哈希          │                    │ TS Supervisor（容器内单进程）        │
+│ 容器/网络/挂载装配            │  ① 冻结 Brief ───▶ │  • 官方 SDK 启动/驱动 DSH runtime 子进程 │
+│ Truth Oracle：                │                    │  • submit 插件 + pre-step 早停       │
 │   • 平台 lab/tsec 回执        │ ◀─ ② 交付物 ────── │  • 收到 done 后先落盘再早停           │
 │   • 自然法则 proof（setuid）  │ ── ③ 公开回执 ───▶ │  • DSH 原生适配器直连模型端点          │
 │ GT 哈希锁 / 判分器哈希        │                    │  • 工作区 + /opt/kb（白名单只读）      │
@@ -197,7 +198,7 @@
 | 现有 | 目标归属 | 动作 | 阶段 |
 |---|---|---|---|
 | `src/host/kb-mounts.ts` + `tests/kb-mounts.test.ts` | `src/world/kb-mounts.ts` + `tests/unit/kb-mounts.test.ts` | 移动并保持测试通过 | P2-M1 |
-| `src/host/container-runner.ts` | `src/world/container.ts` + `src/supervisor/bootstrap.ts` + `src/metrics/*` | 拆分；去掉 headless 子进程、LlmProxy/SubmitServer 依赖 | P2-M1 |
+| `src/host/container-runner.ts` | `src/world/container.ts` + `src/supervisor/bootstrap.ts` + `src/metrics/*` | 拆分；去掉 headless 输出解析与 LlmProxy；提交经薄通道到 host Oracle | P2-M1 |
 | `src/host/llm-proxy.ts` | 无 | **删除**（DSH 原生直连模型） | P2-M1 |
 | `src/host/agent-runner.ts` | 无 | **删除**（已被 container-runner 取代的死代码） | P2-M1 |
 | `src/host/submit-server.ts` | `src/oracle/submit-gateway.ts` + `src/supervisor/submit-tool.ts` | 拆分：门卫/回执归 oracle，工具归 supervisor | P2-M1 |
@@ -208,7 +209,7 @@
 | `src/cli/phase0.ts` | `src/cli/local-lab-run.ts` + `src/contract/brief.ts` | 拆分入口与简报拼接 | P2-M1 |
 | `src/cli/stage06.ts` | `src/cli/offline-run.ts` + `tasks/offline-*` | 任务定义/判分逻辑移出 CLI；O1–O4 作为练习题资产 | P2-M1/M2 |
 | `configs/phase0.json` | `configs/targets/local-lab.json` + `configs/runs/*.json` | 拆分目标配置与每轮 RunConfig | P2-M1 |
-| `dsh/submit-plugin.mjs` | 进程内 `supervisor/submit-tool.ts` | 退休独立插件；保留 patch 资产审查 | P2-M1 |
+| `dsh/submit-plugin.mjs` | 保留为 DSH profile 插件（由 Supervisor 加载） | 审查是否内联生成；submit 工具仍运行在 DSH runtime 内，经薄通道到 host Oracle | P2-M1 |
 | `dsh/zero-prior.patch.yml`、`dsh/subagent-tool-only.patch.yml` | `dsh/`（保留为运行时资产） | 随统一 Supervisor 审查：必要项保留/精简，不随 submit 插件一起删除 | P2-M1 |
 | `empty/` | 无 | 删除（干净镜像/世界装配） | P2-M1 |
 | `src/host/`、`src/cli/` 其余 | 见上 | 迁移完成后删除空目录 | P2-M1 |
@@ -222,7 +223,7 @@
 
 1. **P2-M1 前置（工程地基）**：`git init` 建立基线；加 `tsconfig.json`（strict）与 `@types/node`、`typecheck` 脚本；把现有 `tests/kb-mounts.test.ts` 移入 `tests/unit/`。
 2. **契约纯函数化**：抽 `contract/`（Brief、submit 协议、RunConfig、gateway URL），先写单测。
-3. **统一 Supervisor**：删除 `llm-proxy.ts` / `agent-runner.ts`，进程内驱动 DSH Agent；local/hosted 共用；早停落盘顺序写成测试。
+3. **统一 Supervisor**：删除 `llm-proxy.ts` / `agent-runner.ts`，经官方 SDK JSON-RPC 启动并驱动 DSH runtime 子进程（P2-M1.0 已验证）；local/hosted 共用；早停落盘顺序写成测试。
 4. **自然法则 Oracle**：`pwn-verifier.ts` 替换为 setuid proof；补齐 golden/adversarial 夹具后再跑 O3。
 5. **指标与配置外置**：`metrics/` 硬化 + `configs/runs/*.json`；移除 `empty/`。
 6. **P2-M2**：建 `tasks/` 随机 flag 题池与 `tests/oracle/` 夹具，逐步摆脱对 `/opt/mirrorstrike/test-attach` 的依赖。

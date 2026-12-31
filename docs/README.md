@@ -60,6 +60,7 @@ docs/
 | [reports/phase0-stage-a-results.md](reports/phase0-stage-a-results.md) | Stage A 首轮（用例 1/2） | 文首含 2026-12-31 只读复核勘误与 KB 挂载路径口径勘误 |
 | [reports/phase0-stage05-results.md](reports/phase0-stage05-results.md) | Stage 0.5 契约修复 + P-Proxy 代理修复 | 记录 pre-step 干净早停、Node 26 默认 5s socket timeout 根因、case2 3/3 |
 | [reports/phase0-stage06-results.md](reports/phase0-stage06-results.md) | Stage 0.6 离线多类型任务（O1–O4） | 正式轮 4/4 n=1 达成；保留 O1 中止预检轮、O3 验证器污染轮说明；答案明文已脱敏 |
+| [reports/p2-m1-readiness-validation.md](reports/p2-m1-readiness-validation.md) | P2-M1.0 技术验证 | SDK JSON-RPC 运行时探针与自然法则 Oracle 夹具（2 阳性 + 4 阴性）结果；A 路线通过，待 P2-M1 实施清单确认 |
 
 ### 3.4 参考背景（references/）
 

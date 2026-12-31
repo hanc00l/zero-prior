@@ -76,7 +76,7 @@
 3. **在下一个模型请求发出前**停止后续循环（当前已验证实现：DSH `agent/pre-step` 钩子对该进程返回 `{kind:'reject'}`）；
 4. 验收硬指标（必须来自非空真实 session 记录）：`danglingToolCalls.length === 0` 且 `modelRequestsAfterGoalDone === 0`。
 
-- 已知当前实现细节：headless CLI 遇到 pre-step reject 记录 `turn/end reason = blocked` 并返回 exit code 1（空 finalText），因此外层 runner 以 Evaluator 的 `goalReached` 为达成判定依据。Phase 2 进程内 Supervisor 目标拓扑将直接用 Agent API 结束循环，不再依赖 CLI exit code 解释。
+- 已知当前实现细节：headless CLI 遇到 pre-step reject 记录 `turn/end reason = blocked` 并返回 exit code 1（空 finalText），因此外层 runner 以 Evaluator 的 `goalReached` 为达成判定依据。P2-M1 采用官方 SDK JSON-RPC 驱动 DSH runtime 受管子进程（P2-M1.0 已验证）：仍由 `agent/pre-step` reject 触发早停，SDK 侧观察到 `finishReason=blocked`；外层仍以 `goalReached` 与 session 记录为判定依据，不解释 CLI exit code。
 
 ## 5. Evaluator 接口与上岗门槛（分现行与契约增补）
 

@@ -14,13 +14,14 @@
 - 工程组织收口（2026-12-31）：目录与架构建议 [04-project-layout.md](04-project-layout.md)、DSH 作业规范 [AGENTS.md](../../AGENTS.md)；知识库外置共享至 `/opt/kb/kb-resource-dist`（排除 `playbook-tsec`）并移除仓库内 `kb-clean/` 副本；建立 `tests/` 与首套单测。
 - 文档目录规范化（2026-12-31）：`docs/` 重组为 `spec/`、`records/`、`reports/`、`references/`、`archive/` 五类并固化文档规范，见 [docs/README.md](../README.md)（旧路径迁移表见其 §5）。
 - 本地测试环境接入（2026-12-31）：远端 `192.168.52.102` 升级为四题 pvlbench（01 web / 02 pcap / 03 reverse / 04 pwn）；项目接入客户端、CLI 与账本清洁防护，用法见 [local-test-env.md](../references/local-test-env.md)；实验口径仍按各里程碑审批执行。
+- P2-M1.0 技术验证（2026-12-31，用户批准）：A 路线（官方 SDK JSON-RPC 驱动 DSH runtime 子进程）通过：单次模型请求、submit accepted 后 0 额外模型步、无 LlmProxy；自然法则 Oracle 容器自检 2 阳性 + 4 阴性通过；见 [reports/p2-m1-readiness-validation.md](../reports/p2-m1-readiness-validation.md)。
 
 ## 1. 里程碑总表
 
 | 里程碑 | 目标 | 核心交付 | 退出验收门（达标后停下汇报） |
 |---|---|---|---|
 | **P2-M0 文档分层与工程组织收口** | 三层分离、消除旧文矛盾、明确仓库与外部资产边界 | 宪法 v2.0、契约 v1.1、本文档、总地图、04 目录与架构建议、AGENTS.md、archive/reports 归档、docs 五类目录规范；KB 外置与首套单测 | **已完成** |
-| **P2-M1 统一运行时与可信 Oracle 底座** | 消灭跨容器 HTTP 代理粘合层故障与判分器自伤 | 按 [04-project-layout.md](04-project-layout.md)（待批准）收敛模块；同一容器内 TS Supervisor（进程内 DSH Agent 驱动，local/hosted 共用）；砍自研 LLM 转发代理与旧 agent-runner；RunConfig 外置；setuid 权限隔离 proof 验证器；判分器上岗测试夹具；指标脚本硬化；补 tsconfig strict 与 git 基线 | 本地 lab 用例 1/2 各 1 次 smoke（每轮 close→start→close）均 goalReached、metricsValid=true、0 悬空、0 达标后模型步 |
+| **P2-M1 统一运行时与可信 Oracle 底座** | 消灭跨容器 HTTP 代理粘合层故障与判分器自伤 | 按 [04-project-layout.md](04-project-layout.md)（待批准）收敛模块；容器内 TS Supervisor + 受管 DSH runtime 子进程（官方 SDK JSON-RPC，local/hosted 共用；进程内 `runProfile` 仅备选，P2-M1.0 已验证 A）；砍自研 LLM 转发代理与旧 agent-runner；RunConfig 外置；setuid 权限隔离 proof 验证器（P2-M1.0 已过 2 阳性 + 4 阴性夹具）；判分器上岗测试夹具；指标脚本硬化；补 tsconfig strict 与依赖/锁文件 | **验收不限定 lab-01 case1/case2**（题集在 P2-M1 执行清单确定）；每轮 `close→start→ready→run→close` 且**轮前确认平台账本干净**；均 goalReached、metricsValid=true、0 悬空、0 达标后模型步 |
 | **P2-M2 模型原生先验图谱与自建随机 flag 泛化池** | 研究模型原生先验与“规则事实”纠偏（Zero-Prior 核心科学目标） | 12–20 个随机 flag 自建本地题（练习/留出分离）；Model Prior Atlas 目录；H4 消融（错误提交不扣分规则事实的透明声明）验证；自发分工触发条件实验 | 在练习集得到 H4 结果，并在**未调参的留出集**验证是否迁移；形成 Phase 2 中期研究汇报 |
 | **P2-M3 与 mirrorStrike 受控对照** | 回答“重构是否更好/更省” | 同模型同 thinking 的默认产品对默认产品 A/B；优先测自建随机 flag 留出池与未接触题；指标含 solve、逐 flag 首见→提交滞后、cache 后成本、误完成 | 完成约定样本（如每题 n=3 起）并给出含可供性差异声明的对照报告 |
 | **P2-M4 tsec local 开卷适配与 hosted 闭卷出分** | 业务目标：tsec benchmark 高分 | tsec local start/close/submit、VPN、`IP:port` 白名单、平台原因透传与交旗门卫、极简确定性外层调度（无难度标签进简报）；hosted ≤3GiB all-in-one 镜像、key 烘镜像、网关后缀幂等改写 | 先在 tsec local 跑通闭环并记录开卷 exposure-log；再将冻结候选包提交 hosted 闭卷终审（只看最终分，不做 prompt 爬山） |
