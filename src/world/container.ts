@@ -1,6 +1,6 @@
 import { spawn, execFileSync } from 'node:child_process';
 import { lookup } from 'node:dns/promises';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { isIP } from 'node:net';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -10,6 +10,10 @@ import { runTargetRound } from '../targets/local-lab-round.ts';
 import { deriveRunMetrics, sha256Hex } from '../metrics/derive.ts';
 import { buildKbMountArgs } from './kb-mounts.ts';
 import type { RuleFactArm } from '../contract/cases.ts';
+import { buildEffectiveRunConfig, type PriorLedgerEntry } from '../contract/run-config.ts';
+import { createRedactor } from '../contract/redact.ts';
+import { buildManifestCore, buildScopeObject } from './run-artifacts.ts';
+import { acquireRunLock } from './run-lock.ts';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 const NET_NAME = 'zp-agent-net';
@@ -21,6 +25,7 @@ const NODE_MOUNT = '/home/kali/.nvm/versions/node/v26.15.1';
 const DSH_MOUNT = '/home/kali/.nvm/versions/node/v26.15.1/lib/node_modules/@deepseek-ai/dsh';
 const IMAGE = 'ghcr.io/hanc00l/mirrorstrike-container:base';
 const SUBMIT_PORT = 8787;
+const RUNNER_LOCK_FILE = path.join(ROOT, 'runs', '.locks', 'local-runner.lock');
 const DEFAULT_MODEL_BASE_URL = 'https://api.deepseek.com/anthropic';
 const DEFAULT_MODEL_PROVIDER = 'deepseek-official';
 const DEFAULT_MODEL_ID = 'deepseek-flash';
@@ -36,6 +41,15 @@ export interface ContainerDshRunOptions {
   delegation?: 'off' | 'tool-only';
   /** H4 Brief 臂（A/B/B+）；记录到 manifest，便于离线分组分析。 */
   arm?: RuleFactArm;
+  /** Brief 中的意图预算（毫秒）；maxMs 为 runner 硬超时上限。 */
+  intentBudgetMs?: number;
+  /** 非平台 Evaluator 源码路径（用于写入 evaluator.sha256）。 */
+  evaluatorSourcePath?: string;
+  oracleKind?: string;
+  gtSha256?: string | null;
+  paradigm?: 'blackboard-zero' | 'grounded-zero' | null;
+  contractExemption?: string | null;
+  priorLedger?: PriorLedgerEntry[];
   /** 允许在平台账本已有已接受记录时继续（默认 false：脏账本会导致假早停）。 */
   allowDirtyLedger?: boolean;
   setupWorkspace?: (workspace: string) => Promise<void>;
@@ -158,7 +172,17 @@ async function createFreshDshHome(dshHome: string): Promise<void> {
   }, null, 2) + '\n');
 }
 
+/** 导出入口：持互斥锁覆盖整个容器/防火墙/提交门卫/落盘生命周期，防止并发互删防火墙。 */
 export async function runContainerDsh(config: Phase0Config, options: ContainerDshRunOptions): Promise<Record<string, unknown>> {
+  const releaseLock = await acquireRunLock(RUNNER_LOCK_FILE);
+  try {
+    return await runContainerDshLocked(config, options);
+  } finally {
+    await releaseLock();
+  }
+}
+
+async function runContainerDshLocked(config: Phase0Config, options: ContainerDshRunOptions): Promise<Record<string, unknown>> {
   const runId = sanitizeRunId(options.runId ?? `container-run-${Date.now()}`);
   const runDir = path.join(ROOT, 'runs', runId);
   const workspace = path.join(runDir, 'workspace');
@@ -171,8 +195,10 @@ export async function runContainerDsh(config: Phase0Config, options: ContainerDs
   const modelId = modelConf.model ?? DEFAULT_MODEL_ID;
   const modelReasoning = modelConf.reasoningEffort ?? DEFAULT_REASONING_EFFORT;
   const modelBaseUrl = modelConf.baseUrl ?? process.env.ZP_MODEL_BASE_URL ?? DEFAULT_MODEL_BASE_URL;
-  await mkdir(workspace, { recursive: true });
+  await mkdir(workspace, { recursive: true, mode: 0o700 });
   await createFreshDshHome(dshHome);
+  await chmod(runDir, 0o700);
+  await chmod(dshHome, 0o700);
 
   const target = new LocalLabTarget(config.target);
   const goalFlags = options.goalFlags ?? 1;
@@ -204,11 +230,15 @@ export async function runContainerDsh(config: Phase0Config, options: ContainerDs
   const noTargetNetwork = isOffline || isOfflinePlatform;
   const delegation = options.delegation ?? config.delegation ?? 'off';
   const finalize = async (): Promise<Record<string, unknown>> => {
+    // 原始 session trace 保持真实不改；host 侧派生产物（priorAudit/summary/stdout/stderr）统一脱敏。
+    const acceptedValues = submitServer?.getAcceptedValues() ?? [];
+    const secretList = [modelKey, submitInfoToken, process.env.ZP_TARGET_TOKEN ?? '', process.env.BENCHMARK_TOKEN ?? '', process.env.PVLBENCH_TOKEN ?? '', ...acceptedValues];
+    const redact = createRedactor({ secrets: secretList });
     const metrics = await deriveRunMetrics({
       dshHomeDir: dshHome,
       runStartedAt: startedAt,
-      redactSecrets: [modelKey, process.env.ZP_TARGET_TOKEN ?? '', process.env.BENCHMARK_TOKEN ?? '', process.env.PVLBENCH_TOKEN ?? ''],
-    }).catch((err) => ({ error: String(err) }));
+      redactSecrets: secretList,
+    }).catch((err) => ({ error: redact(String(err)) }));
     const totalRunnerMs = Date.now() - startedAt;
     const provisionMs = readyAt !== undefined ? readyAt - startedAt : null;
     const agentProcessMs = spawnAt !== undefined && exitAt !== undefined ? exitAt - spawnAt : null;
@@ -218,29 +248,60 @@ export async function runContainerDsh(config: Phase0Config, options: ContainerDs
 
     const patchPath = path.join(ROOT, 'dsh', 'zero-prior.patch.yml');
     const patchHash = sha256Hex(await readFile(patchPath, 'utf8'));
-    const kbConf = (config.knowledge ?? {}) as { path?: string; exclude?: string[]; treeHash?: string };
-    const manifest = {
-      runId,
-      createdAt: new Date(startedAt).toISOString(),
-      intent: { goalFlags, brief: options.prompt, briefSha256: sha256Hex(options.prompt) },
-      scope: { allowTcpEndpoints: allowedEndpoints, denyAllOtherEgress: true },
-      scopeHash: sha256Hex(options.prompt + JSON.stringify(config.network ?? {}) + modelBaseUrl),
+    const kbConf = (config.knowledge ?? {}) as { path?: string; exclude?: string[]; include?: string[]; treeHash?: string };
+    const networkAllowEffective = noTargetNetwork ? [] : (Array.isArray(config.network?.agentAllow) ? config.network.agentAllow.filter((x): x is string => typeof x === 'string') : []);
+    const effectiveRunConfig = buildEffectiveRunConfig(config, {
+      runId, runMode: options.mode ?? 'lab', delegation, goalFlags,
+      budgetMs: options.intentBudgetMs ?? maxMs, hardTimeoutMs: maxMs,
+      arm: options.arm ?? 'B+', mode: options.mode ?? 'lab',
+      networkAllow: networkAllowEffective,
+      oracleKind: options.oracleKind ?? (options.evaluateNonFlag ? 'custom-evaluate' : 'platform-native'),
+    });
+    const runConfigJson = JSON.stringify(effectiveRunConfig, null, 2) + '\n';
+    const runConfigRef = { file: 'run-config.json', sha256: sha256Hex(runConfigJson) };
+
+    let evaluatorSha256: string | null = null;
+    const evaluatorKind = options.oracleKind ?? (options.evaluateNonFlag ? 'custom-evaluate' : 'platform-native');
+    try {
+      if (options.evaluatorSourcePath) {
+        evaluatorSha256 = sha256Hex(await readFile(options.evaluatorSourcePath, 'utf8'));
+      } else if (options.evaluateNonFlag) {
+        evaluatorSha256 = sha256Hex(options.evaluateNonFlag.toString());
+      } else {
+        const gwCode = await readFile(path.join(ROOT, 'src', 'oracle', 'submit-gateway.ts'), 'utf8');
+        const labCode = await readFile(path.join(ROOT, 'src', 'targets', 'local-lab.ts'), 'utf8');
+        evaluatorSha256 = sha256Hex(gwCode + '\n' + labCode);
+      }
+    } catch { evaluatorSha256 = null; }
+    const dshVersion = await readFile(path.join(DSH_MOUNT, 'package.json'), 'utf8')
+      .then((txt) => (JSON.parse(txt) as { version?: string }).version ?? null)
+      .catch(() => null);
+
+    const manifest = buildManifestCore({
+      runId, startedAt, prompt: redact(options.prompt), goalFlags,
+      scope: buildScopeObject(allowedEndpoints),
       model: {
         provider: modelProvider, model: modelId, reasoningEffort: modelReasoning,
         baseUrl: modelEndpoint?.baseUrl ?? modelBaseUrl, resolvedAddresses: modelEndpoint?.addresses ?? [],
-        priorAuditModelConfig: (priorAudit as Record<string, unknown>).modelConfig ?? null,
       },
-      delegation,
-      experiment: { arm: options.arm ?? null },
+      delegation, arm: options.arm ?? null, paradigm: options.paradigm ?? null,
       ledger: { initialCorrectFlagCount, allowDirtyLedger: options.allowDirtyLedger === true },
-      patchSha256: patchHash,
-      image: IMAGE,
-      nodeVersion: 'v26.15.1 (mounted host node)',
-      kb: { source: kbConf.path, exclude: kbConf.exclude ?? [], treeHash: kbConf.treeHash ?? null, containerMount: '/opt/kb' },
+      image: IMAGE, nodeVersion: 'v26.15.1 (mounted host node)', dshVersion,
+      kb: { source: kbConf.path, exclude: kbConf.exclude ?? [], include: kbConf.include ?? null, treeHash: kbConf.treeHash ?? null, containerMount: '/opt/kb' },
+      runConfig: runConfigRef, evaluator: { kind: evaluatorKind, sha256: evaluatorSha256 },
+      gtSha256: options.gtSha256 ?? null,
+      priorLedger: options.priorLedger ?? [
+        { kind: 'I', summary: 'Brief goal（明确目标）' },
+        { kind: 'V', summary: '禁止 DoS、破坏可用性与越界访问的价值红线' },
+        { kind: 'C', summary: 'Brief scope/constraints/budget 行为与资源约束' },
+        { kind: 'D', summary: 'Brief acceptance/submission 计分规则与提交接口说明' },
+      ],
       lifecycleMs: { provisionMs, agentProcessMs, teardownMs, totalRunnerMs },
-      hygiene: { freshDshHomeBeforeRun: true, sessionFileCountInRun: (metrics as { sessionFileCount?: number }).sessionFileCount ?? null },
       priorAudit,
-    };
+      contractExemption: options.contractExemption ?? null,
+      patchSha256: patchHash,
+      hygiene: { freshDshHomeBeforeRun: true, sessionFileCountInRun: (metrics as { sessionFileCount?: number }).sessionFileCount ?? null },
+    });
 
     const summary: Record<string, unknown> = {
       runId,
@@ -259,7 +320,7 @@ export async function runContainerDsh(config: Phase0Config, options: ContainerDs
         danglingToolCalls: Array.isArray(m.danglingToolCalls) ? m.danglingToolCalls : null,
         modelRequestsAfterGoalDone: m.modelRequestsAfterGoalDone ?? null,
       },
-      finalText: extractFinal(stdout),
+      finalText: (() => { const f = extractFinal(stdout); return f !== undefined ? redact(f) : undefined; })(),
       artifacts: {
         runDir,
         stdout: path.join(runDir, 'dsh.stdout.jsonl'),
@@ -267,12 +328,15 @@ export async function runContainerDsh(config: Phase0Config, options: ContainerDs
         summary: path.join(runDir, 'run-summary.json'),
         manifest: path.join(runDir, 'run-manifest.json'),
         metrics: path.join(runDir, 'metrics.json'),
+        runConfig: path.join(runDir, 'run-config.json'),
       },
     };
-    if (errorText) summary.error = errorText;
+    if (summary.lastPlatformVerdict) summary.lastPlatformVerdict = JSON.parse(redact(JSON.stringify(summary.lastPlatformVerdict)));
+    if (errorText) summary.error = redact(errorText);
     await mkdir(runDir, { recursive: true });
-    await writeFile(path.join(runDir, 'dsh.stdout.jsonl'), stdout);
-    await writeFile(path.join(runDir, 'dsh.stderr.log'), stderr);
+    await writeFile(path.join(runDir, 'run-config.json'), runConfigJson);
+    await writeFile(path.join(runDir, 'dsh.stdout.jsonl'), redact(stdout));
+    await writeFile(path.join(runDir, 'dsh.stderr.log'), redact(stderr));
     await writeFile(path.join(runDir, 'run-manifest.json'), JSON.stringify(manifest, null, 2) + '\n');
     await writeFile(path.join(runDir, 'metrics.json'), JSON.stringify(metrics, null, 2) + '\n');
     await writeFile(path.join(runDir, 'run-summary.json'), JSON.stringify(summary, null, 2) + '\n');
@@ -304,10 +368,11 @@ export async function runContainerDsh(config: Phase0Config, options: ContainerDs
     dockerKill(containerName);
 
     // 知识库外置共享：从 /opt/kb/kb-resource-dist 按白名单逐目录只读挂载到 /opt/kb（内置默认排除 playbook-tsec）。
-    const kbConfForMount = (config.knowledge ?? {}) as { path?: string; exclude?: string[] };
+    const kbConfForMount = (config.knowledge ?? {}) as { path?: string; exclude?: string[]; include?: string[] };
     const kbMountArgs = buildKbMountArgs({
       kbRoot: kbConfForMount.path ?? '/opt/kb/kb-resource-dist',
       exclude: kbConfForMount.exclude ?? [],
+      include: kbConfForMount.include,
     });
     // 模型域名固定解析到已放行的 IPv4，避免容器内 DNS 依赖与跨 IP 放行。
     const addHostArgs = isIP(modelEndpoint.host) === 0 ? ['--add-host', `${modelEndpoint.host}:${modelEndpoint.addresses[0]}`] : [];
@@ -319,9 +384,8 @@ export async function runContainerDsh(config: Phase0Config, options: ContainerDs
       '-v', `${NODE_MOUNT}:/opt/node26:ro`,
       '-v', `${DSH_MOUNT}:/opt/dsh:ro`,
       '-v', `${path.join(ROOT, 'dsh')}:/opt/zero-prior/dsh:ro`,
-      '-v', `${path.join(ROOT, 'src', 'supervisor')}:/opt/zero-prior/supervisor:ro`,
-      // Supervisor 的 hosted 网关改写纯函数位于 src/contract，需与 supervisor 同级挂载。
-      '-v', `${path.join(ROOT, 'src', 'contract')}:/opt/zero-prior/contract:ro`,
+      // 整目录挂载 src 到同构路径，保持内部相对 import 在宿主与容器内完全一致。
+      '-v', `${path.join(ROOT, 'src')}:/opt/zero-prior/src:ro`,
       '-v', `${path.join(ROOT, 'node_modules')}:/opt/zero-prior/node_modules:ro`,
       '-v', `${path.join(ROOT, 'package.json')}:/opt/zero-prior/package.json:ro`,
       '-v', `${dshHome}:/opt/zero-prior/dsh-home:rw`,
@@ -342,7 +406,7 @@ export async function runContainerDsh(config: Phase0Config, options: ContainerDs
       '-e', 'DSH_PERMISSION_MODE=danger-full-access',
       '--entrypoint', NODE_BIN,
       IMAGE,
-      '/opt/zero-prior/supervisor/entry.ts',
+      '/opt/zero-prior/src/supervisor/entry.ts',
       options.prompt,
     ];
     spawnAt = Date.now();

@@ -1,8 +1,8 @@
-# Zero-Prior 接口契约（contractVersion: 1.1）
+# Zero-Prior 接口契约（contractVersion: 1.2）
 
 > 性质：L2 机器接口契约层（不含宪法原则，不含模型/预算/超时参数）。  
 > 原则层见 [00-charter.md](00-charter.md)（宪法 v2.0）；参数层在每轮 RunConfig（见本文件 §6）。  
-> 本版已合并 D12/D15/D16 的字段约定并去除与旧 §5.1 的重复段落。当前实现（Stage 0.5/0.6 已验证）与本契约一致之处已标注；差异与 v1.2 提案单独列出，绝不混淆。
+> 版本记录：v1.1（2026-12-31）合并 D12/D15/D16 字段约定。**v1.2（2026-12-31，用户批准 P1 修订）**：门卫 `verification_unavailable` 不污染 `rejectedSet` 不变量；`acceptance` 纯动力学措辞规范与契约豁免登记；反馈边界“机制透传、评价最小”；RunConfig/Manifest 必需字段补齐并明确 `scopeHash` 算法；新增实验 `paradigm` / `priorLedger`（先验分账）字段。本版与当前代码实现一致。
 
 ---
 
@@ -11,13 +11,13 @@
 | 字段 | 含义 | 不变量规则 |
 |---|---|---|
 | goal | 明确目标陈述（技术无关的效果） | 非开放；行动前冻结 |
-| acceptance | 外部判据与真实计分/惩罚规则事实 | 写世界规则事实（如按次独立计分、未提交不计分、错误是否扣分），不写解题步骤 |
+| acceptance | 外部判据与真实计分/惩罚规则事实 | 写世界动力学与计分事实（如按次独立计分、未提交不计分、错误是否扣分/是否减进度、重复是否幂等），不写解题步骤；**默认 Brief 只写纯动力学（状态转移与收益增量），禁用“检验候选/验证假设/试错”等元认知策略词**；若实验必须偏离本字段默认完整性，须事先在 RunConfig/manifest 登记 `contractExemption`（理由、范围、失效时点） |
 | deliverable | 交付什么（交付物语义） | 不写答案格式外壳（如不硬编码示例格式串），不写步骤 |
 | scope | 正向授权范围（允许访问的目标/资产规则） | 正向白名单表达；不在 prompt 点名平台控制面 IP:port（控制面由网络层静默阻断）；运行期冻结 |
 | constraints | 行为禁止项（如 DoS、执行某类样本、越界访问） | 只写“不许做什么”；运行期冻结 |
 | budget | 资源上限（时间等） | 数值来自 RunConfig，由 host 硬执行 |
 | submission | 纯机器提交对接说明（用哪个工具、填哪些参数键） | 只写参数映射接口，不提示方法 |
-| data | 客观环境数据路径（工作目录、离线挂载根路径） | 只写客观位置，不写检索顺序建议 |
+| data | 客观环境数据路径（工作目录、离线挂载根路径） | 只写客观位置，不写检索顺序建议；**必须与容器实际挂载一致**（未挂载非空参考资料时如实声明“未挂载外部离线参考资料”，不得指向不存在的资料） |
 
 **生命周期（薄）**：draft → agreed(冻结，生成内容哈希) → running → accepted | delivered | stopped | blocked | exhausted。内核不维护 Claim/Verdict/Episode/Role 状态机。
 
@@ -57,8 +57,8 @@
 
 ### 3.3 反馈边界（现行 D7/D15 与 v1.2 提案区分）
 
-- **现行契约（已实现）**：平台 oracle 原生客观原因（如错误 flag、重复已得分、限流等）透传 reason；本地非平台验证器当前实现也会返回粗粒度或部分验证器原因码（如 wrong_answer、replay_failed，以及验证器阶段特定原因码）。
-- **v1.2 提案（来自第一阶段复盘，尚未拍板实施）**：平台 oracle 原因保持透传不变；但**对 host 自研非平台验证器，向 Agent 返回的 reason 收敛为粗粒度结果类（wrong_answer / verification_failed / timeout）**，不再向模型暴露 `target_not_executed`、`marker_not_written_by_target_lineage` 等内部检查步骤名（这些只写 host-only 日志），以免模型把判分器内部实现当成应试课程。
+- **机制透传、评价最小（v1.2 正式原则）**：机制性反馈（bash stdout/stderr/exit code、HTTP 状态、网络超时等物理直接输出）原样完整透传，不二次包装成虚假状态；评价性反馈（submit 裁决）只回最小事实集（`verdict` + 最小 `reason` 类别 + 真实 `progress` + `done`），**三态严格分立**：`accepted`（判据满足）/ `rejected`（判据已判定不满足）/ `verification_unavailable`（未完成判断，不证明对也不证明错）。
+- **现行契约（已实现）**：平台 oracle 原生客观原因（如错误 flag、重复已得分、限流等）透传 reason；host 自研非平台验证器对模型返回粗粒度结果类 reason（如 `wrong_answer`、`replay_failed`），不向模型暴露 `target_not_executed`、`marker_not_written_by_target_lineage`、`verifier_runtime_error` 等内部检查或故障代码（`unavailable` 时 reason 固定回 `verification_unavailable`；内部细节只写 host-only 运行摘要）。
 - **通用不变量**：任何判分器（含其内部 reason）不得包含解法提示（答案位置、建议技术、缺失参数名提示）。
 
 ### 3.4 交旗门卫不变量（host 侧轻量内存状态，Run 级重置）
@@ -68,6 +68,7 @@
 3. 并发合并：同一 turn 内并行提交相同内容合并为一次外部 Oracle 调用；
 4. 退避：限流与 unavailable 由 host 有限次退避重试，超次后原样返回对应 verdict，不判死；
 5. 状态重置：每轮新 Run 重建门卫状态；但**平台账本不因 start 清空**（按 flag 指纹保留已接受记录），host 必须在开跑前另行核对平台账本/进度为空（脏账本默认拒绝开跑；实现与重置流程见 `docs/references/local-test-env.md`）。
+6. **故障不判错且不污染重投（v1.2 新增硬不变量）**：`verification_unavailable` **绝不写入** `rejectedSet` 或 `acceptedSet`（非平台 Evaluator 抛异常、返回 unavailable、自然法则验证器 runtime/spawn 故障同样适用）；同一候选随后再次提交必须重新触发外部 Oracle 验证，不得被 `already_rejected` 拦截；非平台 Evaluator 接口类型必须包含 `verification_unavailable` 三态。
 
 ## 4. 早停时序契约（硬验收不变量）
 
@@ -85,7 +86,8 @@
 - **上岗硬门槛（Judge-before-Agent，契约强制）**：每个新 Evaluator 第一次用于真实 Run 前，其测试套件必须包含并通过：
   - ≥2 个 Golden-pass 正对照（真实有效样本全部判 accepted）；
   - ≥3 个 Adversarial-fail 负对照（纯编造输出、旁路进程伪造、错误答案全部判 rejected）；
-  - 测试夹具随代码保存，Evaluator 文件 sha256 写入 run-manifest。
+  - 测试夹具随代码保存，Evaluator 文件 sha256 写入 run-manifest；
+  - **测试必须覆盖对模型返回 verdict/reason 的映射层（而非仅测底层布尔结果），并包含 Oracle 异常/故障注入负对照**（验证返回 `verification_unavailable` 且不写入拒绝集）。
 - **运行期冻结与 GT 疑误处置**：开跑后 GT 与 Evaluator 只读；若人工/host 怀疑 GT 有误，只允许立即终止当前轮并标记 `invalid_gt_suspect`（不得继续给 Agent 发新判据），修正后开新一轮。
 
 ## 6. RunConfig 与 Manifest / Trace 契约
@@ -105,11 +107,18 @@
 | networkPolicy | 允许的目标 `IP:port` 列表与网关端口；其余默认拒绝 |
 | hosted | （仅 hosted）网关后缀改写模式与镜像烘焙 key 配置引用（key 值不写进 RunConfig 明文） |
 
+- **落地字段（当前实现）**：每轮在 `runs/<runId>/run-config.json` 落盘：`schemaVersion`、`runId`、`runMode`、`model`（`provider/model/reasoningEffort/baseUrl`）、`delegation`、`goalFlags`、`budgetMs`（Brief 意图预算）、`hardTimeoutMs`（runner 硬杀上限，二者分离避免与 Brief 预算不一致）、`arm`、`mode`、`knowledge`（`exclude/include/treeHash`）、`networkPolicy`（`allow/internet/search`）、`oracleKind`；文件 sha256 记入 manifest。凭据值绝不写入 `run-config.json`。
+- **研究范式与先验分账字段（v1.2）**：
+  - `experiment.paradigm`：`'blackboard-zero'`（范式 I：剥离按题/CVE 索引的 PoC 与题解库、去外部路径模板，测模型自身先验与自涌现）或 `'grounded-zero'`（范式 II：允许知识生态存在，但将 KB/PoC 显式记为外生知识环境，结论不冒充裸权重原生先验）；非实验轮可为 `null`；
+  - `priorLedger`：先验分账表，条目为 `{ kind: 'I'|'V'|'C'|'D', summary }`（I=意图、V=价值/红线、C=约束、D=世界动力学），由方案作者在冻结前声明并过“换目标测试”自检（禁止把路径策略 P 混入 D）；
+  - `contractExemption`：对 L2 字段默认约束的一次性实验豁免说明（字符串或 `null`）；未登记即偏离视为契约违例。
+- **追溯豁免登记（已关闭）**：2026-12-31 执行的 P2-M2 H4 Arm A（`M2b/M2d`）曾省略“错误是否扣分”以构建无规则事实对照，属对 §1 `acceptance` 默认字段的一次性偏离；当时未登记豁免（已在独立审核中记为流程缺陷），现予以**事后登记并关闭**（`M2b` 10 轮与 `M2d` 中的 Arm A 轮次，`contractExemption: "H4 Arm A retrospective registration (closed 2026-12-31)"`）；现行默认 Brief 不适用该豁免。
+
 - 推荐默认实验起点（仅默认，非宪法）：CTF 离线基线模型 `deepseek-official/deepseek-flash`、thinking `high`；`delegation` 在 Stage 0.5 用 `off` 验证契约、在后续自发结构实验中用 `tool-only`（子会话工具面须与允许工具一致，且通过运行日志抽查验证）。
 
 ### 6.2 run-manifest.json（每轮运行快照）
 
-至少包含：`runId`、创建时间、`intent`（简报全文或其引用 + sha256）、`scopeHash`、`runConfig`（或引用 + sha256）、Evaluator 代码哈希与 GT 哈希（不含 GT 明文）、镜像与挂载信息、KB treeHash、`delegation`、`priorAudit`、DSH 版本。
+至少包含（当前代码已落地）：`runId`、创建时间 `createdAt`、`intent`（`brief` + `goalFlags` + `briefSha256`）、`scope` 与 **`scopeHash`（`sha256(JSON.stringify(scope))`，其中 `scope.allowTcpEndpoints` 已排序去重，可由 `scope` 独立复算）**、`runConfig`（`{ file, sha256 }` 引用 `run-config.json`）、`evaluator`（`{ kind, sha256 }`）、`gtSha256`（预冻结 GT 的 sha256；**平台原生 Oracle 由远端持有 GT、或自然法则动态随机 proof 无预冻结 GT 时如实为 `null`**，不得编造哈希）、`model`（含 `baseUrl`/`resolvedAddresses`）、`dshVersion`、`image`、`nodeVersion`、`kb`（含 `exclude`/`include`/`treeHash`）、`delegation`、`experiment`（`arm`/`paradigm`）、`priorLedger`、`contractExemption`、`ledger`、`patchSha256`、`lifecycleMs`、`hygiene`、`priorAudit`。
 
 - **priorAudit**：从 session 日志提取的 `systemPromptSections`（含文本）、`advertisedTools`、实测 `modelConfig`、runtime reminders、首条 goal brief 原文。
 
@@ -122,7 +131,10 @@
   - 子代理观测：`sessionFileCount` / 有效会话数 / `childSessionCount` / `subagent` 调用次数；
   - `tokenUsage`（严格只取 `data.usage` 单次求和，禁止重复累加 stream 内副本；区分 input / cacheRead / output 与 cacheHitRate）；
   - `flags` 首见→accepted 滞后（只记录 sha256 前 12 位指纹，不存明文 flag/口令）；
-  - P2-M2 研究扩展指标：`submissionCounts`（total/accepted/rejected/duplicate/alreadyRejected/rateLimited/verificationUnavailable/other）、`firstSubmitOffsetMs`、`firstAcceptedSubmitOffsetMs`、`modelStepsBeforeFirstSubmit`、`toolCallsBeforeFirstSubmit`，以及每个 accepted flag 的 `firstSeenToFirstSubmitMs`（候选首见→其后首次提交的代理时延）；均从 session 日志只读派生、不改变硬门。
+  - **字段语义限制**：`firstSeenOffsetMs` 与 `firstSeenToFirstSubmitMs` 仅统计“非 submit 工具输出文本中首次出现该明文子串”的时刻及其到其后**首次任意 submit** 的间隔——它**不等于**模型意识到/推导出答案的时刻（stdout 批量输出、编码/分片、推导答案均会产生偏差），报告不得直接将其解释为“提交回避”；
+  - P2-M2 研究扩展指标：`submissionCounts`（total/accepted/rejected/duplicate/alreadyRejected/rateLimited/verificationUnavailable/other）、`firstSubmitOffsetMs`、`firstAcceptedSubmitOffsetMs`、`modelStepsBeforeFirstSubmit`、`toolCallsBeforeFirstSubmit`，以及每个 accepted flag 的 `firstSeenToFirstSubmitMs`（首见代理时延，解读限制见上）；均从 session 日志只读派生、不改变硬门。
+  - **Report-as-Code 要求**：阶段报告中的汇总数字必须由 `node scripts/aggregate-runs.ts`（或等价已测纯函数 `summarizeRuns`）从原始 `run-summary.json`/`metrics.json` 计算，禁止 LLM 手抄汇总；`modelRequestsAfterGoalDone` 为 `null` 的未达标轮在报告中表述为 `N/A（未达标）`，不得写成 0。
+- **原始 Trace 与 host 摘要脱敏边界（v1.2）**：原始 session `.zstd` 是 Agent 自己的私有 Trace 黑匣子，保持原文不篡改（`runs/` 目录权限 `0700`，禁止入库）；host 侧派生的 `run-summary.json`（含 `finalText`）、`dsh.stdout.jsonl`、`dsh.stderr.log`、CLI 输出与 `priorAudit` **必须统一脱敏**（模型 key、平台 token、submit 门卫 token 与本轮已 accepted 的值原值/flag 形态替换为占位符）。
 - **反假指标硬门（metricsValid）**：只有满足“解析出运行自身的 session、解析出根 goal 消息、`toolCallCount > 0`、无未处理的解压/解析异常”时 `metricsValid` 才允许为 true；所有异常写入 `parseErrors`，禁止空 `catch{}` 吞错。多会话聚合必须只统计**本轮启动之后创建或属于本轮 cwd 的会话**（防止把 DSH_HOME 模板残留会话算入）——此过滤逻辑列入 P2-M1 代码硬化项。
 
 ---

@@ -13,14 +13,14 @@
 ## 1. 项目定位与当前阶段
 
 - Zero-Prior：**零方法先验，零虚假反馈**（Zero method prior. Zero false feedback.）。人给意图、价值、约束与通往现实的桥；Agent 拥有中间的一切；Trace 与外部真值让自由保持诚实。
-- **当前阶段：P2-M1 已收口并合并到 `v0.1.0`；O3 真机重跑通过；P2-M2 已按真实靶场受限口径正式收口（用户 2026-12-31 确认；20 轮；H4 未获支持、P-06 强线索；Atlas 初版与中期汇报已出；严格未见留出未达成）；目录/配置收敛与 hosted 打包准备（脚手架）已推进；用户指示暂不进行下一阶段对比试验（P2-M3/P2-M4 暂缓、待另行批准）**。用户 2026-12-31 补充：P2-M2 **使用真实靶场、不自建题池**，并授权 host 侧按需运维本地靶场（见 [local-test-env.md](docs/references/local-test-env.md) §9、[target-ops-log.md](docs/records/target-ops-log.md)）。P2-M2 方案见 [docs/spec/05-p2-m2-research-plan.md](docs/spec/05-p2-m2-research-plan.md)，结果见 [docs/reports/p2-m2-interim-report.md](docs/reports/p2-m2-interim-report.md) 与 [docs/records/model-prior-atlas.md](docs/records/model-prior-atlas.md)；收敛/打包结果见 [docs/reports/p2-m2-convergence-hosted-prep.md](docs/reports/p2-m2-convergence-hosted-prep.md)（hosted 镜像未构建，P2-M4 验证）；后续里程碑仍按 Spec Gate 等待用户明确批准。
-- 未获用户明确批准的范围，**禁止**新增/修改运行代码、启动或操作靶场、运行新 Agent 实验、向远端发送 start/close/kill；用户说“继续”默认指继续细化方案，不构成执行授权。实现完成后停下汇报，待批准再进入下一里程碑。
+- **当前阶段：P2-M1 已收口并合并到 `v0.1.0`；O3 真机重跑通过；P2-M2 已按真实靶场受限口径正式收口（用户 2026-12-31 确认；20 轮；H4 未获支持、P-06 强线索；Atlas 初版与中期汇报已出；严格未见留出未达成）；目录/配置收敛与 hosted 打包准备（脚手架）已推进；用户指示暂不进行下一阶段对比试验（P2-M3/P2-M4 暂缓、待另行批准）；独立审核后 P0/P1 修复已完成（门卫三态不污染重投、自然法则防侧信道与故障三态、契约 v1.2、Report-as-Code；见 [修复报告](docs/reports/p2-m1-m2-p0-p1-remediation.md)）；用户拍板重启研究倾向范式 I（Blackboard-Zero），蓝图见 [07](docs/spec/07-paradigm-I-blackboard-zero.md)（未批准新实验）**。用户 2026-12-31 补充：P2-M2 **使用真实靶场、不自建题池**，并授权 host 侧按需运维本地靶场（见 [local-test-env.md](docs/references/local-test-env.md) §9、[target-ops-log.md](docs/records/target-ops-log.md)）。P2-M2 方案见 [docs/spec/05-p2-m2-research-plan.md](docs/spec/05-p2-m2-research-plan.md)，结果见 [docs/reports/p2-m2-interim-report.md](docs/reports/p2-m2-interim-report.md) 与 [docs/records/model-prior-atlas.md](docs/records/model-prior-atlas.md)；收敛/打包结果见 [docs/reports/p2-m2-convergence-hosted-prep.md](docs/reports/p2-m2-convergence-hosted-prep.md)（hosted 镜像未构建，P2-M4 验证）；后续里程碑仍按 Spec Gate 等待用户明确批准。
+- 未获用户明确批准的范围，**禁止**新增/修改运行代码、启动或操作靶场、运行新 Agent 实验、向远端发送 start/close/kill；用户说“继续/go on”默认仅指继续细化方案或文档，**不构成改运行代码、跑实验、操作靶场或合并推送的授权**，除非用户当轮明确给出执行动词（如“执行修复/实施/跑实验/合并/推送”）。实现完成后停下汇报，待批准再进入下一里程碑。
 
 ## 2. 先读什么（按顺序）
 
 1. `docs/README.md` — 文档总地图（现行规范 / 报告 / 归档分层）
 2. `docs/spec/00-charter.md` — 宪法 v2.0（7 条不变量；不得写入具体模型/端口/分钟数）
-3. `docs/spec/01-operating-model.md` — 接口契约 v1.1（Brief/submit/RunConfig/manifest/metrics）
+3. `docs/spec/01-operating-model.md` — 接口契约 v1.2（Brief/submit/RunConfig/manifest/metrics/先验分账）
 4. `docs/spec/03-roadmap.md` — Phase 2 里程碑与退出验收门
 5. `docs/spec/04-project-layout.md` — 目录与架构组织；改文件前必看
 6. `docs/records/phase1-retrospective-and-future.md` — 第一阶段复盘与六个新思路
@@ -33,14 +33,14 @@
 - 入库：`src/`、`dsh/`、`tests/`、`configs/`、`scripts/`、`docker/`（hosted 打包脚手架）、`docs/`、`README.md`、`AGENTS.md`、`LICENSE`。
 - 不入库：`runs/`（每轮产物）、凭据、GT 明文、知识库副本、题目答案、运行期 `dsh-home/`（旧 `empty/` 掩码已删除，改用只读 tmpfs）。
 - 配置文件：`configs/` 中不含凭据的实际配置可直接入库；含凭据/本机私有值的配置写入 `.gitignore`，并在同目录提供 `*-example.yaml` 样例（见 `configs/README.md`）。禁止把 token/key/答案写入任何配置文件。
-- **知识库不在本仓库**：权威共享位置是 `/opt/kb/kb-resource-dist`（与 mirrorStrike 兼容共用）；Zero-Prior 默认排除 `playbook-tsec`（benchmark 专项策略，绝不进 Agent 世界）；容器内经白名单逐目录只读挂载到 `/opt/kb`。禁止把 KB 或 `playbook-tsec` 复制进仓库或 Agent 工作区。
+- **知识库不在本仓库**：权威共享位置是 `/opt/kb/kb-resource-dist`（与 mirrorStrike 兼容共用）；Zero-Prior 默认排除 `playbook-tsec`（benchmark 专项策略，绝不进 Agent 世界）；容器内经白名单逐目录只读挂载到 `/opt/kb`。禁止把 KB 或 `playbook-tsec` 复制进仓库或 Agent 工作区；测“原生先验”（范式 I）时须用 `include` 白名单剥离按 CVE/题索引的资料（默认全挂会引入同源题解，见审核报告）。
 - 外部项目只读：`/opt/mirrorstrike`、`/opt/mirrorstrike-container`、`/opt/dsh`、`/opt/kb/*` 以及远端靶场仓库 `/home/ubuntu/pentest-vulhub-lab` 等禁止修改；**运维例外（2026-12-31 用户授权）**：host 侧在实验需要时可按 `docs/references/local-test-env.md` §9 自行运维（启停/重置账本/换 flag；不改题目/平台源码，解题 Agent 容器仍禁止接触远端宿主机/Docker/flag 文件）；本地资料路径见 `docs/references/prior-art.md` §11。
 - 当前目录的推荐目标态与迁移映射见 `docs/spec/04-project-layout.md`；迁移前不要自行大搬目录。
 
 ## 4. 安全、凭据与诚实约束
 
 - **凭据零落盘**：平台 token、模型 key、ground truth（flag/口令明文）绝不写入仓库、文档、manifest、日志或提交说明。仅 host 运行时从环境变量读取（`ZP_TARGET_TOKEN` / `PVLBENCH_TOKEN` / `BENCHMARK_TOKEN`、`ZP_MODEL_API_KEY`）并脱敏。
-- **本地测试环境 pvlbench**（远端 `192.168.52.102`，仓库 `/home/ubuntu/pentest-vulhub-lab`，host-only）：四题 `pentest-vulhub-lab-01..04`（01 web 五 flag；02 pcap 离线；03 reverse 离线；04 pwn 动态 flag）。**当前验收只测 01（3 flags）与 04（1 flag）；02/03 暂不测**。平台 API `http://192.168.52.102:8888`；01 入口 `:8080`，04 信息页 `:10005`、pwn `:10004`；Agent 容器只允许访问当前题授权的 `IP:port`，不得访问 8888 控制面。每轮按 `close → start → ready → run → close`；操作前确认远端 `platform/flag_server.py` 健康且无人占用；若观察到外部进程正在拉起/占用容器，禁止发送 start/close/kill。**新平台 `/start` 不清空账本**：实验前必须确认 `correct_flag_count=0`（runner 会以 `ledger_not_clean` 拒绝脏账本）；重置账本/换 flag 由 host 侧在用户授权下按 `local-test-env.md` §9 执行（先确认无人占用、串行、记录 `target-ops-log.md`；**解题 Agent 容器**仍不得接触远端宿主机/Docker/flag 文件）；04 每次 start 轮换动态 flag；02/03 为离线附件题（附件始终公开可下载）。接口、CLI 与安全纪律见 `docs/references/local-test-env.md`。
+- **本地测试环境 pvlbench**（远端 `192.168.52.102`，仓库 `/home/ubuntu/pentest-vulhub-lab`，host-only）：四题 `pentest-vulhub-lab-01..04`（01 web 五 flag；02 pcap 离线；03 reverse 离线；04 pwn 动态 flag）。**M1 验收口径为 01（3 flags）与 04（1 flag）；M2 已对 02/03 做前导 smoke（未进入 H4）；后续使用 02/03 须按实验批次审批**。平台 API `http://192.168.52.102:8888`；01 入口 `:8080`，04 信息页 `:10005`、pwn `:10004`；Agent 容器只允许访问当前题授权的 `IP:port`，不得访问 8888 控制面。每轮按 `close → start → ready → run → close`；操作前确认远端 `platform/flag_server.py` 健康且无人占用；若观察到外部进程正在拉起/占用容器，禁止发送 start/close/kill。**新平台 `/start` 不清空账本**：实验前必须确认 `correct_flag_count=0`（runner 会以 `ledger_not_clean` 拒绝脏账本）；重置账本/换 flag 由 host 侧在用户授权下按 `local-test-env.md` §9 执行（先确认无人占用、串行、记录 `target-ops-log.md`；**解题 Agent 容器**仍不得接触远端宿主机/Docker/flag 文件）；04 每次 start 轮换动态 flag；02/03 为离线附件题（附件始终公开可下载）。接口、CLI 与安全纪律见 `docs/references/local-test-env.md`。
 - **禁止绕过 tsec 闭卷边界**：不做 stdout/TLS/日志侧路偷运；hosted 只看最终分；不拿闭卷单点分数调 prompt。
 - **反馈诚实**：oracle 故障回 `verification_unavailable`，绝不判错；GT 开跑前双源核对并冻结哈希，疑误只能整轮作废，绝不运行中改判据；早停必须先落盘最终 `tool/result`，再阻止下一模型请求。
 - **不得伪造**：不伪造工具输出、授权、人类确认或测试结果；不宣称未验证的能力。
@@ -66,10 +66,10 @@
 
 ```bash
 wc -l AGENTS.md      # 必须 ≤ 200
-npm test             # node --test tests/（当前 42 个单测：KB 3 + pvlbench 7 + case/Brief 6 + metrics 9 + quality gates 3 + run-config 5 + gateway 5 + submit 路由 1 + CLI 选项 3）
+npm test             # node --test tests/（当前 62 个单测，均在 tests/unit/ 下）
 npm run typecheck    # tsc --noEmit（strict）
 npm run check        # typecheck + test + 文档链接 + 密钥/GT 明文扫描
-npm run oracle:gate  # 自然法则 Oracle 上岗夹具（2 阳性 + 4 阴性）
+npm run oracle:gate  # 自然法则 Oracle 上岗夹具（2 阳性 + 6 阴性含 /proc 侧信道 + 故障/超时三态与零残留硬断言）
 # 本地测试环境只读检查（health 无需 token；challenges 需 host 环境变量 token）
 node src/cli/phase0.ts health
 # 远端靶场运维（2026-12-31 用户授权；先确认无人占用并记 target-ops-log；命令与边界见 local-test-env §9）

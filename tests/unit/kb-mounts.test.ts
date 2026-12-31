@@ -59,3 +59,18 @@ test('buildKbMountArgs 支持在默认排除之外追加排除项', () => {
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+test('buildKbMountArgs 支持显式 include 白名单（范式 I 环境纯化：只挂白名单项，空白名单零挂载）', () => {
+  const root = mkdtempSync(path.join(os.tmpdir(), 'zp-kb-inc-'));
+  try {
+    for (const name of ['vulhub', 'nuclei-templates', 'rfc-docs']) mkdirSync(path.join(root, name));
+    const args = buildKbMountArgs({ kbRoot: root, include: ['rfc-docs'] });
+    assert.deepEqual(args, ['-v', path.join(root, 'rfc-docs') + ':/opt/kb/rfc-docs:ro']);
+    assert.deepEqual(buildKbMountArgs({ kbRoot: root, include: [] }), []);
+    // include 也不能绕过内置 playbook-tsec 禁挂
+    mkdirSync(path.join(root, 'playbook-tsec'), { recursive: true });
+    assert.deepEqual(buildKbMountArgs({ kbRoot: root, include: ['playbook-tsec'] }), []);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});

@@ -40,12 +40,12 @@
 ├── scripts/                  # check-docs.ts、check-secrets.ts（质量门）
 ├── src/
 │   ├── cli/                  # phase0.ts（pvlbench CLI）、stage06.ts（离线任务 O1–O4）
-│   ├── contract/             # cases.ts（case 解析 + Brief v1 + H4 三臂/离线 Brief）、run-config.ts、gateway-url.ts
-│   ├── metrics/              # derive.ts（指标派生；含提交/首次提交时序）
-│   ├── oracle/               # natural-law.ts、submit-gateway.ts（门卫/回执；平台题 answer 路由）
+│   ├── contract/             # types.ts（LocalLabConfig 零依赖）、cases.ts、run-config.ts、redact.ts、gateway-url.ts
+│   ├── metrics/              # derive.ts（指标派生）、summarize.ts（Report-as-Code 汇总对账）
+│   ├── oracle/               # natural-law.ts（防侧信道自然法则 proof）、submit-gateway.ts（门卫三态）
 │   ├── supervisor/           # entry.ts（容器内 SDK Supervisor，驱动受管 DSH runtime）
 │   ├── targets/              # local-lab*.ts、local-lab-round.ts
-│   └── world/                # container.ts（含 offline-platform 生命周期）、kb-mounts.ts、config.ts
+│   └── world/                # container.ts（互斥锁+脱敏+run-config）、run-artifacts.ts、run-lock.ts、kb-mounts.ts（含 include）、config.ts
 ├── tests/                    # unit/ 单测 + integration/ 探针 + oracle/ 上岗夹具
 └── runs/                     # 每轮运行产物（gitignored）
 ```
@@ -86,6 +86,7 @@
 - 本地测试环境接入（2026-12-31）：远端 pvlbench 升级为四题（01–04）；`src/targets/local-lab.ts` 对齐题单/附件/启停/提交/健康检查与账本清洁检查，CLI 新增 `health/challenges/attachments/attachment/start/close/submit --challenge`；用法与安全纪律见 [references/local-test-env.md](../references/local-test-env.md)。
 - P2-M1.0 技术验证（2026-12-31）：A 路线 SDK JSON-RPC 运行时探针通过（1 次模型请求、0 额外模型步、无 LlmProxy）；自然法则 Oracle 容器夹具 2 阳性 + 4 阴性通过；见 [reports/p2-m1-readiness-validation.md](../reports/p2-m1-readiness-validation.md)。
 - 真实靶场运维与 O3 重跑（2026-12-31，用户补充）：用户提供运维入口（`ssh ubuntu@192.168.52.102` 公钥免密；`/home/ubuntu/pentest-vulhub-lab`）并授权 host 侧按需运维（见 [local-test-env.md](../references/local-test-env.md) §9、[target-ops-log.md](../records/target-ops-log.md)）；O3 真机重跑通过（见 [reports/p2-m2-o3-rerun.md](../reports/p2-m2-o3-rerun.md)）；P2-M2 方案草案（真实靶场版、不自建题池，待批准）见 [05-p2-m2-research-plan.md](05-p2-m2-research-plan.md)。
+- 审核后 P0/P1 工程与契约收敛（2026-12-31，用户批准）：`contract` 类型独立（`contract/types.ts`）消除对 `targets` 反向依赖并加静态测试；runner 改挂整 `src` 到 `/opt/zero-prior/src`（消除跨挂载目录相对 import 耦合）；新增 `run-lock.ts` 互斥锁、`run-artifacts.ts` manifest 纯函数、`contract/redact.ts` 与 `metrics/summarize.ts` 对账；自然法则 oracle 改为内建变量比对防 `/proc` 窃取、区分三态并零残留；契约升 v1.2。见 [修复报告](../reports/p2-m1-m2-p0-p1-remediation.md)。
 - P2-M2 收口（2026-12-31）：按真实靶场受限口径收口（严格未见留出未达成）；H4 未获支持、P-06 强线索、Atlas 初版；收口报告 [reports/p2-m2-closure.md](../reports/p2-m2-closure.md)；用户确认收口并指示暂不进行下一阶段对比试验，[06-p2-m3-plan.md](06-p2-m3-plan.md) 暂缓/待批准。
 - P2-M2 实验执行（2026-12-31）：20 轮真实靶场（smoke 2 + M2b 10 + M2c 4 + M2d 4）完成；H4 未获支持、M2c 4/4 轮 0 子代理（P-06 强线索）；Atlas 初版与中期汇报见 [reports/p2-m2-interim-report.md](../reports/p2-m2-interim-report.md)、[records/model-prior-atlas.md](../records/model-prior-atlas.md)；M2b prompt 9.21M（≤12M），20 轮合计约 23.5M；默认 Brief/契约/delegation 未改。
 - P2-M2 M2a 准备（2026-12-31，用户“go on”）：**H4 三臂**（`--arm A|B|B+`；修正现行 Brief v1 已含规则事实的事实）、`lab-02/03` 离线平台 case（附件下载/账本/close/answer 路由）、提交/时序指标扩展；39 测试通过；**未跑 Agent 实验**；见 [reports/p2-m2-m2a-prep.md](../reports/p2-m2-m2a-prep.md)。
@@ -146,7 +147,7 @@
 | `src/metrics/` | 从 DSH session 日志只读派生 metrics / priorAudit / 契约检查 | `contract`、标准库 | 不写 DB、不做旁路采集 |
 | `src/cli/` | 极薄命令行入口与进程编排 | 其余 `src/*` | 不内嵌题面、判分逻辑或模型参数 |
 
-**硬规则：** 依赖只能由上层指向 `contract`，`contract` 不得反向依赖任何模块；`oracle` 与 `supervisor` 不得共享可变进程状态（只经薄提交/回执通道交互）；手写源码单文件 ≤500 行（见 `AGENTS.md` 硬指标），超限即拆分。
+**硬规则：** 依赖只能由上层指向 `contract`，`contract` 不得反向依赖任何模块（已有 `tests/unit/run-config.test.ts` 静态扫描断言锁死）；`oracle` 与 `supervisor` 不得共享可变进程状态（只经薄提交/回执通道交互）；手写源码单文件 ≤500 行（见 `AGENTS.md` 硬指标），超限即拆分。
 
 ---
 

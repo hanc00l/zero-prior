@@ -137,6 +137,8 @@ async function cmdAgent(config: Phase0Config, args: string[]): Promise<void> {
   const arm = parseArm(argValue(args, '--arm'));
   const delegation = parseDelegation(argValue(args, '--delegation'));
   const goalFlags = parseGoalFlags(argValue(args, '--goal-flags'), resolved.goalFlags);
+  const kbInclude = config.knowledge?.include;
+  const kbMounted = kbInclude !== undefined ? kbInclude.some((name) => name !== 'playbook-tsec') : true;
   const prompt = buildBrief({
     caseName: resolved.name,
     goalFlags,
@@ -147,6 +149,7 @@ async function cmdAgent(config: Phase0Config, args: string[]): Promise<void> {
     arm,
     briefKind: resolved.briefKind,
     inputPath: resolved.inputPath,
+    kbMounted,
   });
   // 按 case 覆盖题号/入口/网络白名单（lab-01=3 flags；lab-04=1 flag；lab-02/03 为离线平台题）。
   const effectiveConfig: Phase0Config = {

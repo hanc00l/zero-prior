@@ -16,7 +16,8 @@ export interface NonFlagEvalInput {
 }
 
 export interface NonFlagEvalResult {
-  verdict: 'accepted' | 'rejected';
+  /** 契约三态分立：accepted / rejected / verification_unavailable（故障绝不判错）。 */
+  verdict: 'accepted' | 'rejected' | 'verification_unavailable';
   reason?: string;
 }
 
@@ -79,6 +80,8 @@ export class SubmitServer {
   // 每轮运行的提交门卫状态（新一轮开始时重置）。
   private readonly acceptedSet = new Set<string>();
   private readonly rejectedSet = new Set<string>();
+  /** 仅 host 内存持有：本轮已 accepted 的提交原值，用于落盘脱敏，绝不写入 manifest/日志。 */
+  private readonly acceptedRawValues = new Set<string>();
   private readonly inflight = new Map<string, Promise<unknown>>();
   private lastPlatformCorrect: number | null = null;
   private lastPlatformTotal: number | null = null;
@@ -122,6 +125,11 @@ export class SubmitServer {
 
   getLastPlatformSummary(): { verdict: string; goalAccepted: number; platformMessage?: string } | null {
     return this.lastPlatformSummary;
+  }
+
+  /** host 侧脱敏专用快照（返回拷贝；调用方不得持久化其内容）。 */
+  getAcceptedValues(): string[] {
+    return [...this.acceptedRawValues];
   }
   private lastPlatformSummary: { verdict: string; goalAccepted: number; platformMessage?: string } | null = null;
 
@@ -173,8 +181,10 @@ export class SubmitServer {
 
     if (result.correctCount !== undefined) this.lastPlatformCorrect = result.correctCount;
     if (result.totalCount !== undefined) this.lastPlatformTotal = result.totalCount;
-    if (result.verdict === 'accepted' || result.verdict === 'duplicate') this.acceptedSet.add(flag);
-    else if (result.verdict === 'rejected') this.rejectedSet.add(flag);
+    if (result.verdict === 'accepted' || result.verdict === 'duplicate') {
+      this.acceptedSet.add(flag);
+      if (flag) this.acceptedRawValues.add(flag);
+    } else if (result.verdict === 'rejected') this.rejectedSet.add(flag);
 
     const goalAccepted = this.lastPlatformCorrect ?? this.acceptedSet.size;
     if (goalAccepted >= this.options.goalFlags) this.goalDone = true;
@@ -243,7 +253,8 @@ export class SubmitServer {
     try {
       result = await p;
     } catch {
-      result = { verdict: 'rejected', reason: 'verification_error' };
+      // 宪法第四条：判分器/oracle 故障绝不判为答案错误。
+      result = { verdict: 'verification_unavailable', reason: 'verification_unavailable' };
     } finally {
       this.inflight.delete(key);
     }
@@ -251,15 +262,19 @@ export class SubmitServer {
     if (result.verdict === 'accepted') {
       this.acceptedSet.add(key);
       this.localAcceptedCount += 1;
+      if (value.trim()) this.acceptedRawValues.add(value.trim());
       if (this.goalAcceptedNow() >= this.options.goalFlags) this.goalDone = true;
-    } else {
+    } else if (result.verdict === 'rejected') {
+      // 只有真实 rejected 才入拒绝集；verification_unavailable 不入集合，允许同值重投重新验证。
       this.rejectedSet.add(dedupeValue);
     }
     this.options.onVerdict?.({ verdict: result.verdict, reason: result.reason }, this.goalDone);
 
+    // unavailable 对模型只回固定类别，不泄露任何内部异常 reason 码。
+    const publicReason = result.verdict === 'verification_unavailable' ? 'verification_unavailable' : result.reason;
     return {
       verdict: result.verdict,
-      ...(result.reason ? { reason: result.reason } : {}),
+      ...(publicReason ? { reason: publicReason } : {}),
       progress: this.progress(),
       done: result.verdict === 'accepted' ? this.goalDone : false,
     };

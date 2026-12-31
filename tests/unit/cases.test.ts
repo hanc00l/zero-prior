@@ -118,3 +118,12 @@ test('offline-platform Brief 缺少 briefKind 或遇到未知 briefKind 时抛�
   assert.throws(() => buildBrief({ caseName: 'lab-02', goalFlags: 1, entryUrl: 'http://x', networkAllow: [], minutes: 5, mode: 'offline-platform' }), /missing briefKind/);
   assert.throws(() => buildBrief({ caseName: 'lab-09', goalFlags: 1, entryUrl: 'http://x', networkAllow: [], minutes: 5, mode: 'offline-platform', briefKind: 'unknown' as never, inputPath: 'input/x' }), /unknown briefKind/);
 });
+
+test('Brief data 行如实反映 KB 挂载状态（范式 I 零 KB 时不谎称挂载 /opt/kb）', () => {
+  const online = { caseName: 'lab-04', goalFlags: 1, entryUrl: 'http://192.168.52.102:10005', networkAllow: ['192.168.52.102:10005'], minutes: 10 };
+  const withKb = buildBrief({ ...online, kbMounted: true });
+  const noKb = buildBrief({ ...online, kbMounted: false });
+  assert.match(withKb, /离线参考资料挂载于 \/opt\/kb/);
+  assert.doesNotMatch(noKb, /参考资料挂载于/);
+  assert.match(noKb, /未挂载外部离线参考资料/);
+});

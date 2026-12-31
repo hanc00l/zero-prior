@@ -1,27 +1,7 @@
-export interface Phase0Config {
-  target: {
-    baseUrl: string;
-    uniqueCode: string;
-    entryUrl: string;
-    expectedFlagCount: number;
-    cases?: Record<string, {
-      goalFlags: number;
-      uniqueCode?: string;
-      entryUrl?: string;
-      networkAllow?: string[];
-      mode?: 'online' | 'offline-platform';
-      attachment?: string;
-      attachmentSha256?: string;
-      inputPath?: string;
-      briefKind?: 'pcap-password' | 'reverse-input';
-    }>;
-  };
-  model?: { provider?: string; model?: string; reasoningEffort?: string; baseUrl?: string };
-  knowledge?: { path: string; exclude?: string[]; treeHash?: string };
-  network?: Record<string, unknown>;
-  notes?: string;
-  delegation?: 'off' | 'tool-only';
-}
+import type { LocalLabConfig } from '../contract/types.ts';
+
+/** @deprecated 兼容旧名；新代码使用 contract/types.ts 的 LocalLabConfig。 */
+export type Phase0Config = LocalLabConfig;
 
 export interface AttachmentInfo {
   name: string;

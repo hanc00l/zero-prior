@@ -77,3 +77,35 @@ test('旧 configs/phase0.json 不再存在（已拆分）', async () => {
   const { existsSync } = await import('node:fs');
   assert.equal(existsSync(path.join(ROOT, 'configs', 'phase0.json')), false);
 });
+
+test('buildEffectiveRunConfig 产出完整可哈希的每轮配置且不含任何凭据字段', async () => {
+  const { buildEffectiveRunConfig, sha256Text } = await import('../../src/contract/run-config.ts');
+  const cfg = mergeLocalLabRunConfig(makeTarget(), makeRun());
+  const eff = buildEffectiveRunConfig(cfg, {
+    runId: 'test-run-1', runMode: 'lab', delegation: 'off', goalFlags: 3,
+    budgetMs: 600_000, hardTimeoutMs: 660_000, arm: 'B+', mode: 'lab',
+    networkAllow: ['192.168.52.102:8080'], oracleKind: 'platform-native',
+  });
+  assert.equal(eff.runId, 'test-run-1');
+  assert.equal(eff.goalFlags, 3);
+  assert.equal(eff.budgetMs, 600_000);
+  assert.equal(eff.hardTimeoutMs, 660_000);
+  assert.equal(eff.model.model, 'deepseek-flash');
+  const s = JSON.stringify(eff);
+  assert.doesNotMatch(s, /apiKey|API_KEY|token|TOKEN|password/);
+  assert.equal(sha256Text(JSON.stringify(eff)), sha256Text(JSON.stringify(buildEffectiveRunConfig(cfg, {
+    runId: 'test-run-1', runMode: 'lab', delegation: 'off', goalFlags: 3,
+    budgetMs: 600_000, hardTimeoutMs: 660_000, arm: 'B+', mode: 'lab',
+    networkAllow: ['192.168.52.102:8080'], oracleKind: 'platform-native',
+  }))));
+});
+
+test('contract 目录零反向依赖 targets（架构硬规则静态测试）', async () => {
+  const { readdirSync, readFileSync } = await import('node:fs');
+  const dir = path.join(ROOT, 'src', 'contract');
+  for (const f of readdirSync(dir)) {
+    if (!f.endsWith('.ts')) continue;
+    const txt = readFileSync(path.join(dir, f), 'utf8');
+    assert.doesNotMatch(txt, /from\s+['"]\.\.\/(?:targets|world|oracle|metrics|supervisor|cli)\//, f + ' violates contract dependency direction');
+  }
+});

@@ -15,7 +15,8 @@ docs/
 │   ├── 03-roadmap.md                    # Phase 2 路线图与验收门
 │   ├── 04-project-layout.md             # 工程组织与架构（P2-M1 实施依据）
 │   ├── 05-p2-m2-research-plan.md        # P2-M2 研究方案（真实靶场版）
-│   └── 06-p2-m3-plan.md                 # P2-M3 受控对照方案草案（含 P2-M4 前置评估；暂缓/待批准）
+│   ├── 06-p2-m3-plan.md                 # P2-M3 受控对照方案草案（含 P2-M4 前置评估；暂缓/待批准）
+│   └── 07-paradigm-I-blackboard-zero.md # 范式 I（Blackboard-Zero）研究设计蓝图（用户选定方向；实验待批）
 ├── records/                             # 非规范记录（可追加更新）
 │   ├── phase1-retrospective-and-future.md  # 第一阶段总结、审计与 Phase 2 构想
 │   ├── exposure-log.md                  # 本地题接触记录（防过拟合）
@@ -47,11 +48,12 @@ docs/
 | 文件 | 层级 | 内容 |
 |---|---|---|
 | [spec/00-charter.md](spec/00-charter.md) | L1 宪法 v2.0 | 一句话宪法、**7 条不变量**、三层分离规则、D1–D20 归属映射、非目标（无运行参数） |
-| [spec/01-operating-model.md](spec/01-operating-model.md) | L2 契约 v1.1 | Brief v1、submit 参数/返回/门卫不变量、早停时序、Evaluator 上岗门槛、RunConfig/Manifest/metrics 契约（含明确标注的 v1.2 待确认提案） |
+| [spec/01-operating-model.md](spec/01-operating-model.md) | L2 契约 v1.2 | Brief 纯动力学 acceptance 规范与豁免、机制透传评价最小、门卫第 6 条 unavailable 不污染 rejectedSet、三态 Evaluator 映射层夹具、RunConfig/Manifest v1.2 字段、paradigm/priorLedger 先验分账、Report-as-Code 与脱敏边界 |
 | [spec/02-human-bridge.md](spec/02-human-bridge.md) | L1 原则补充 + 远期愿景 | Human Bridge 六能力、协议与物理动作愿景、Phase 0 关闭与第三方红线边界 |
 | [spec/03-roadmap.md](spec/03-roadmap.md) | Phase 2 路线图 | P2-M0～M4 里程碑、退出验收门、tsec 双形态既定约束、不做清单 |
 | [spec/04-project-layout.md](spec/04-project-layout.md) | 工程组织与架构 | 仓库边界、推荐目录与模块分层、质量门、KB 外置、现有→目标迁移映射；P2-M1 已按此实施 M1a/M1b |
 | [spec/05-p2-m2-research-plan.md](spec/05-p2-m2-research-plan.md) | P2-M2 方案（v0.2，已执行） | 真实靶场版：pvlbench 批次与运维、Model Prior Atlas、H4 消融、自发分工观察、暴露限制；**不自建题池** |
+| [spec/07-paradigm-I-blackboard-zero.md](spec/07-paradigm-I-blackboard-zero.md) | 范式 I 研究设计蓝图（方向已选定，实验待专项批准） | Blackboard-Zero 环境纯化（include 白名单/零 KB）、去记忆化题源约束、P0/P1/P2 纯动力学三臂、盲标指标与 Report-as-Code |
 | [spec/06-p2-m3-plan.md](spec/06-p2-m3-plan.md) | P2-M3 方案（草案；暂缓/待批准） | mirrorStrike 受控对照设计、就绪度、任务集限制（无未见留出）、P2-M4 前置评估与审批点；用户 2026-12-31 指示暂不进行下一阶段对比试验 |
 
 ### 3.2 非规范记录（records/）
@@ -82,6 +84,7 @@ docs/
 | [reports/p2-m2-m2d-confirmation-results.md](reports/p2-m2-m2d-confirmation-results.md) | P2-M2 M2d 确认批 | lab-04/01 新随机实例 A/B 各 1；4/4 解出、0 错误提交；方向与练习批不一致；H4 未确认 |
 | [reports/p2-m2-interim-report.md](reports/p2-m2-interim-report.md) | Phase 2 中期研究汇报 | 20 轮总表、H4 未获支持、P-06 支持、Atlas、暴露/限制、下一步建议 |
 | [reports/p2-m2-closure.md](reports/p2-m2-closure.md) | P2-M2 收口报告 | 用户确认按真实靶场受限口径收口；交付物、H4/分工/Atlas 结论、预算/运维、发布状态、限制与下一阶段就绪度；P2-M3/P2-M4 暂缓 |
+| [reports/p2-m1-m2-p0-p1-remediation.md](reports/p2-m1-m2-p0-p1-remediation.md) | P0/P1 修复闭环报告 | 门卫三态与重投恢复、自然法则防 /proc 侧信道与超时零残留加固、派生产物脱敏、manifest/run-config v1.2、互斥锁、Report-as-Code；62 测试与 12 项 Oracle gate 全过；未跑 Agent 实验 |
 | [reports/p2-m1-m2-audit-and-philosophy-review.md](reports/p2-m1-m2-audit-and-philosophy-review.md) | P2-M1～M2 独立审核与思想研究 | 异模型只读审查（代码/契约/日志机器对账）：A 类红线问题（判分器异常判错、KB 题解污染、flag 落盘日志、Spec Gate）、B 类契约/工程缺口、C 类构念效度；Zero-Prior 思想再探讨与分层修复方案（代码未改，待批准） |
 
 ### 3.4 参考背景（references/）
