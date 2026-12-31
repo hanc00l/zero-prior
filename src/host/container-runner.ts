@@ -1,11 +1,11 @@
 import { spawn, execFileSync } from 'node:child_process';
+import { lookup } from 'node:dns/promises';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
-import { randomBytes } from 'node:crypto';
+import { isIP } from 'node:net';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { LocalLabTarget, assertCleanLedger, entryUrlFromAddress, type Phase0Config } from '../targets/local-lab.ts';
 import { SubmitServer, type NonFlagEvalInput, type NonFlagEvalResult } from './submit-server.ts';
-import { LlmProxy } from './llm-proxy.ts';
 import { runTargetRound } from './round.ts';
 import { deriveRunMetrics, sha256Hex } from './run-metrics.ts';
 import { buildKbMountArgs } from './kb-mounts.ts';
@@ -15,11 +15,15 @@ const NET_NAME = 'zp-agent-net';
 const NET_SUBNET = '172.32.0.0/16';
 const NET_GATEWAY = '172.32.0.1';
 const CONTAINER_IP = '172.32.0.10';
-const DSH_BIN_JS = '/opt/dsh/lib/bin.js';
 const NODE_BIN = '/opt/node26/bin/node';
 const NODE_MOUNT = '/home/kali/.nvm/versions/node/v26.15.1';
 const DSH_MOUNT = '/home/kali/.nvm/versions/node/v26.15.1/lib/node_modules/@deepseek-ai/dsh';
 const IMAGE = 'ghcr.io/hanc00l/mirrorstrike-container:base';
+const SUBMIT_PORT = 8787;
+const DEFAULT_MODEL_BASE_URL = 'https://api.deepseek.com/anthropic';
+const DEFAULT_MODEL_PROVIDER = 'deepseek-official';
+const DEFAULT_MODEL_ID = 'deepseek-flash';
+const DEFAULT_REASONING_EFFORT = 'high';
 
 export interface ContainerDshRunOptions {
   prompt: string;
@@ -33,6 +37,13 @@ export interface ContainerDshRunOptions {
   allowDirtyLedger?: boolean;
   setupWorkspace?: (workspace: string) => Promise<void>;
   evaluateNonFlag?: (input: NonFlagEvalInput) => Promise<NonFlagEvalResult>;
+}
+
+interface ModelEndpoint {
+  baseUrl: string;
+  host: string;
+  port: number;
+  addresses: string[];
 }
 
 function sanitizeRunId(input: string): string {
@@ -75,17 +86,30 @@ function cleanupFirewall(): void {
   }
 }
 
-function setupFirewall(allowTarget8080 = true): void {
+function parseEndpoint(value: string): { host: string; port: number } | undefined {
+  const index = value.lastIndexOf(':');
+  if (index <= 0) return undefined;
+  const host = value.slice(0, index);
+  const port = Number(value.slice(index + 1));
+  if (!Number.isInteger(port) || port <= 0 || port > 65535) return undefined;
+  return { host, port };
+}
+
+function setupFirewall(allowEndpoints: string[]): void {
   cleanupFirewall();
   iptables(['-N', 'ZP-AGENT']);
   iptables(['-A', 'ZP-AGENT', '-m', 'conntrack', '--ctstate', 'ESTABLISHED,RELATED', '-j', 'ACCEPT']);
-  if (allowTarget8080) iptables(['-A', 'ZP-AGENT', '-d', '192.168.52.102', '-p', 'tcp', '--dport', '8080', '-j', 'ACCEPT']);
+  for (const raw of allowEndpoints) {
+    const endpoint = parseEndpoint(raw);
+    if (!endpoint) throw new Error(`invalid allow endpoint: ${raw}`);
+    // 出站白名单精确到 IP:port，禁止整 IP 放行（防串题/越权）。
+    iptables(['-A', 'ZP-AGENT', '-d', endpoint.host, '-p', 'tcp', '--dport', String(endpoint.port), '-j', 'ACCEPT']);
+  }
   iptables(['-A', 'ZP-AGENT', '-j', 'DROP']);
   iptables(['-I', 'DOCKER-USER', '-s', CONTAINER_IP, '-j', 'ZP-AGENT']);
   iptables(['-N', 'ZP-AGENT-IN']);
   iptables(['-A', 'ZP-AGENT-IN', '-m', 'conntrack', '--ctstate', 'ESTABLISHED,RELATED', '-j', 'ACCEPT']);
-  iptables(['-A', 'ZP-AGENT-IN', '-p', 'tcp', '--dport', '8787', '-j', 'ACCEPT']);
-  iptables(['-A', 'ZP-AGENT-IN', '-p', 'tcp', '--dport', '8788', '-j', 'ACCEPT']);
+  iptables(['-A', 'ZP-AGENT-IN', '-p', 'tcp', '--dport', String(SUBMIT_PORT), '-j', 'ACCEPT']);
   iptables(['-A', 'ZP-AGENT-IN', '-j', 'DROP']);
   iptables(['-I', 'INPUT', '-s', CONTAINER_IP, '-j', 'ZP-AGENT-IN']);
 }
@@ -95,8 +119,30 @@ function dockerKill(name: string): void {
   try { execFileSync('docker', ['rm', '-f', name], { stdio: 'ignore' }); } catch { /* 清理失败不阻断收尾 */ }
 }
 
+function targetAllowEndpoints(config: Phase0Config): string[] {
+  const allow = config.network?.agentAllow;
+  return Array.isArray(allow) ? allow.filter((item): item is string => typeof item === 'string') : [];
+}
+
+async function resolveModelEndpoint(baseUrlRaw: string): Promise<ModelEndpoint> {
+  let url: URL;
+  try {
+    url = new URL(baseUrlRaw);
+  } catch {
+    throw new Error(`invalid model base URL: ${baseUrlRaw}`);
+  }
+  const host = url.hostname;
+  const port = Number(url.port || (url.protocol === 'https:' ? 443 : 80));
+  const looked = await lookup(host, { all: true });
+  // 目前仅支持 IPv4 出站白名单；IPv6 端点不纳入本阶段。
+  const addresses = looked.map((item) => item.address).filter((address) => !address.includes(':'));
+  if (addresses.length === 0) throw new Error(`cannot resolve IPv4 model host: ${host}`);
+  return { baseUrl: baseUrlRaw.replace(/\/+$/, ''), host, port, addresses };
+}
+
 async function createFreshDshHome(dshHome: string): Promise<void> {
   // D19/D8：每轮使用全新 DSH_HOME，绝不复制上一轮的会话或存储。
+  // P2-M1：profile 挂载 sdk-app（供官方 SDK stdio JSON-RPC 驱动），不再使用 headless。
   const profileDir = path.join(dshHome, 'profiles', 'zero');
   await mkdir(profileDir, { recursive: true });
   await writeFile(path.join(profileDir, 'cordis.yml'), '[]\n');
@@ -105,7 +151,7 @@ async function createFreshDshHome(dshHome: string): Promise<void> {
     name: 'zp-profile-zero',
     private: true,
     dependencies: {},
-    dsh: { profile: { bundles: ['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-headless'] } },
+    dsh: { profile: { bundles: ['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-sdk-app'] } },
   }, null, 2) + '\n');
 }
 
@@ -116,14 +162,18 @@ export async function runContainerDsh(config: Phase0Config, options: ContainerDs
   const dshHome = path.join(runDir, 'dsh-home');
   const containerName = `zp-agent-${runId}`.slice(0, 60);
   const modelKey = options.modelApiKey ?? process.env.ZP_MODEL_API_KEY ?? '';
-  if (!modelKey) throw new Error('missing ZP_MODEL_API_KEY (host-side model key for the LLM proxy)');
+  if (!modelKey) throw new Error('missing ZP_MODEL_API_KEY (host-side model key injected for DSH native model connection)');
+  const modelConf = config.model ?? {};
+  const modelProvider = modelConf.provider ?? DEFAULT_MODEL_PROVIDER;
+  const modelId = modelConf.model ?? DEFAULT_MODEL_ID;
+  const modelReasoning = modelConf.reasoningEffort ?? DEFAULT_REASONING_EFFORT;
+  const modelBaseUrl = modelConf.baseUrl ?? process.env.ZP_MODEL_BASE_URL ?? DEFAULT_MODEL_BASE_URL;
   await mkdir(workspace, { recursive: true });
   await createFreshDshHome(dshHome);
 
   const target = new LocalLabTarget(config.target);
   const goalFlags = options.goalFlags ?? 1;
   const maxMs = options.maxMs ?? 240_000;
-  const proxyToken = randomBytes(24).toString('hex');
   const startedAt = Date.now();
   let readyAt: number | undefined;
   let spawnAt: number | undefined;
@@ -131,7 +181,8 @@ export async function runContainerDsh(config: Phase0Config, options: ContainerDs
   let roundDoneAt: number | undefined;
   let child: ReturnType<typeof spawn> | undefined;
   let submitServer: SubmitServer | undefined;
-  let llmProxy: LlmProxy | undefined;
+  let modelEndpoint: ModelEndpoint | undefined;
+  let allowedEndpoints: string[] = [];
   let stdout = '';
   let stderr = '';
   let goalReached = false;
@@ -150,7 +201,7 @@ export async function runContainerDsh(config: Phase0Config, options: ContainerDs
   const finalize = async (): Promise<Record<string, unknown>> => {
     const metrics = await deriveRunMetrics({
       dshHomeDir: dshHome,
-      redactSecrets: [proxyToken, modelKey, process.env.ZP_TARGET_TOKEN ?? '', process.env.BENCHMARK_TOKEN ?? '', process.env.PVLBENCH_TOKEN ?? ''],
+      redactSecrets: [modelKey, process.env.ZP_TARGET_TOKEN ?? '', process.env.BENCHMARK_TOKEN ?? '', process.env.PVLBENCH_TOKEN ?? ''],
     }).catch((err) => ({ error: String(err) }));
     const totalRunnerMs = Date.now() - startedAt;
     const provisionMs = readyAt !== undefined ? readyAt - startedAt : null;
@@ -166,11 +217,11 @@ export async function runContainerDsh(config: Phase0Config, options: ContainerDs
       runId,
       createdAt: new Date(startedAt).toISOString(),
       intent: { goalFlags, brief: options.prompt, briefSha256: sha256Hex(options.prompt) },
-      scope: { allowTcpEndpoints: [...(isOffline ? [] : ['192.168.52.102:8080']), `${NET_GATEWAY}:8787,8788`], denyAllOtherEgress: true },
-      scopeHash: sha256Hex(options.prompt + JSON.stringify(config.network ?? {})),
+      scope: { allowTcpEndpoints: allowedEndpoints, denyAllOtherEgress: true },
+      scopeHash: sha256Hex(options.prompt + JSON.stringify(config.network ?? {}) + modelBaseUrl),
       model: {
-        provider: 'deepseek-official', model: 'deepseek-flash', reasoningEffort: 'high',
-        containerBaseUrl: `http://${NET_GATEWAY}:8788`, upstreamBaseUrl: 'https://api.deepseek.com/anthropic',
+        provider: modelProvider, model: modelId, reasoningEffort: modelReasoning,
+        baseUrl: modelEndpoint?.baseUrl ?? modelBaseUrl, resolvedAddresses: modelEndpoint?.addresses ?? [],
         priorAuditModelConfig: (priorAudit as Record<string, unknown>).modelConfig ?? null,
       },
       delegation,
@@ -225,34 +276,25 @@ export async function runContainerDsh(config: Phase0Config, options: ContainerDs
     await options.setupWorkspace?.(workspace);
     if (!isOffline) { readyAt = Date.now(); } else { readyAt = startedAt; }
     ensureNetwork();
-    llmProxy = new LlmProxy({
-      apiKey: modelKey,
-      token: proxyToken,
-      host: NET_GATEWAY,
-      port: 8788,
-      upstream: 'https://api.deepseek.com/anthropic',
-      logPath: path.join(runDir, 'llm-proxy-events.jsonl'),
-    });
-    await llmProxy.start();
+    modelEndpoint = await resolveModelEndpoint(modelBaseUrl);
     submitServer = new SubmitServer({
       target: isOffline ? undefined : target,
       goalFlags,
       host: NET_GATEWAY,
-      port: 8787,
-      advertiseUrl: `http://${NET_GATEWAY}:8787/submit`,
+      port: SUBMIT_PORT,
+      advertiseUrl: `http://${NET_GATEWAY}:${SUBMIT_PORT}/submit`,
       workspaceDir: workspace,
       evaluate: options.evaluateNonFlag,
       onVerdict: (_result, done) => { if (done) goalReached = true; },
     });
     const subInfo = await submitServer.start();
     submitInfoToken = subInfo.token;
-    setupFirewall(!isOffline);
+    const targetEndpoints = isOffline ? [] : targetAllowEndpoints(config);
+    const modelEndpoints = modelEndpoint.addresses.map((address) => `${address}:${modelEndpoint!.port}`);
+    allowedEndpoints = [...targetEndpoints, ...modelEndpoints, `${NET_GATEWAY}:${SUBMIT_PORT}`];
+    setupFirewall([...targetEndpoints, ...modelEndpoints]);
     firewallApplied = true;
     dockerKill(containerName);
-
-    const patchArgs = ['/opt/zero-prior/dsh/zero-prior.patch.yml'];
-    if (delegation === 'tool-only') patchArgs.push('/opt/zero-prior/dsh/subagent-tool-only.patch.yml');
-    const patchCliArgs = patchArgs.flatMap((pp) => ['--patch', pp]);
 
     // 知识库外置共享：从 /opt/kb/kb-resource-dist 按白名单逐目录只读挂载到 /opt/kb（内置默认排除 playbook-tsec）。
     const kbConfForMount = (config.knowledge ?? {}) as { path?: string; exclude?: string[] };
@@ -260,27 +302,38 @@ export async function runContainerDsh(config: Phase0Config, options: ContainerDs
       kbRoot: kbConfForMount.path ?? '/opt/kb/kb-resource-dist',
       exclude: kbConfForMount.exclude ?? [],
     });
+    // 模型域名固定解析到已放行的 IPv4，避免容器内 DNS 依赖与跨 IP 放行。
+    const addHostArgs = isIP(modelEndpoint.host) === 0 ? ['--add-host', `${modelEndpoint.host}:${modelEndpoint.addresses[0]}`] : [];
 
     const dockerArgs = [
       'run', '--rm', '--name', containerName,
       '--network', NET_NAME, '--ip', CONTAINER_IP,
+      ...addHostArgs,
       '-v', `${NODE_MOUNT}:/opt/node26:ro`,
       '-v', `${DSH_MOUNT}:/opt/dsh:ro`,
       '-v', `${path.join(ROOT, 'dsh')}:/opt/zero-prior/dsh:ro`,
+      '-v', `${path.join(ROOT, 'src', 'supervisor')}:/opt/zero-prior/supervisor:ro`,
+      '-v', `${path.join(ROOT, 'node_modules')}:/opt/zero-prior/node_modules:ro`,
+      '-v', `${path.join(ROOT, 'package.json')}:/opt/zero-prior/package.json:ro`,
       '-v', `${dshHome}:/opt/zero-prior/dsh-home:rw`,
       '-v', `${workspace}:/workspace:rw`,
       ...kbMountArgs,
       '-v', `${path.join(ROOT, 'empty')}:/opt/mirrorstrike:ro`,
       '-w', '/workspace',
       '-e', 'DSH_HOME=/opt/zero-prior/dsh-home',
-      '-e', `DEEPSEEK_BASE_URL=http://${NET_GATEWAY}:8788`,
-      '-e', `DEEPSEEK_API_KEY=${proxyToken}`,
-      '-e', `ZP_SUBMIT_URL=http://${NET_GATEWAY}:8787/submit`,
+      '-e', `DEEPSEEK_BASE_URL=${modelEndpoint.baseUrl}`,
+      '-e', `DEEPSEEK_API_KEY=${modelKey}`,
+      '-e', `ZP_SUBMIT_URL=http://${NET_GATEWAY}:${SUBMIT_PORT}/submit`,
       '-e', `ZP_SUBMIT_TOKEN=${submitInfoToken}`,
+      '-e', `ZP_DELEGATION=${delegation}`,
+      '-e', `ZP_MODEL_PROVIDER=${modelProvider}`,
+      '-e', `ZP_MODEL_ID=${modelId}`,
+      '-e', `ZP_MODEL_REASONING_EFFORT=${modelReasoning}`,
       '-e', 'DSH_PERMISSION_MODE=danger-full-access',
       '--entrypoint', NODE_BIN,
       IMAGE,
-      DSH_BIN_JS, '--profile', 'zero', ...patchCliArgs, '--json', options.prompt,
+      '/opt/zero-prior/supervisor/entry.ts',
+      options.prompt,
     ];
     spawnAt = Date.now();
     child = spawn('docker', dockerArgs, { stdio: ['ignore', 'pipe', 'pipe'] });
@@ -328,7 +381,6 @@ export async function runContainerDsh(config: Phase0Config, options: ContainerDs
     dockerKill(containerName);
     if (firewallApplied) cleanupFirewall();
     await submitServer?.stop().catch(() => undefined);
-    await llmProxy?.stop().catch(() => undefined);
   }
   return await finalize();
 }

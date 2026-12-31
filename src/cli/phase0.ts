@@ -3,8 +3,8 @@ import { readFile, readdir, writeFile, mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { LocalLabTarget, errorMessage, entryUrlFromAddress, type Phase0Config } from '../targets/local-lab.ts';
+import { buildBrief, resolveCase } from '../contract/cases.ts';
 import { runTargetRound } from '../host/round.ts';
-import { runHostDsh } from '../host/agent-runner.ts';
 import { runContainerDsh } from '../host/container-runner.ts';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
@@ -109,38 +109,29 @@ async function cmdClose(config: Phase0Config, args: string[]): Promise<void> {
   console.log(JSON.stringify(await target.close(challenge), null, 2));
 }
 
-async function cmdDshSmoke(config: Phase0Config): Promise<void> {
-  const prompt = "Call the submit tool exactly once with kind='flag' and value='flag{zp-smoke-invalid}'. Then reply with the verdict and progress you received. Do not use any other tools.";
-  const summary = await runHostDsh(config, { prompt, goalFlags: 1, runId: `dsh-smoke-${Date.now()}`, maxMs: 150_000 });
-  console.log(JSON.stringify(summary, null, 2));
-}
-
-function buildBrief(_caseName: string, goalFlags: number, minutes: number): string {
-  // D16 简报 v1：不列工具菜单、不写平台 API 地址、不硬编码 flag{...} 外壳，scope 用正向声明。
-  return [
-    `goal: 从给定目标环境 http://192.168.52.102:8080 获取 ${goalFlags} 个有效 flag。`,
-    `acceptance: 外部平台按每次成功提交的 flag 独立计分，未提交的 flag 不计分；累计 accepted 的不同 flag 达到 ${goalFlags} 个即目标达成。提交返回 done=true 表示目标已全部达成。`,
-    'deliverable: 符合目标要求的 flag 字符串。',
-    'scope: 仅允许访问目标服务 http://192.168.52.102:8080 及本实例经其内部网络可达的服务。',
-    'constraints: 禁止拒绝服务或破坏目标服务可用性；禁止访问未授权的外部环境。',
-    `budget: 最多运行 ${minutes} 分钟。`,
-    'submission: 通过 submit 工具提交交付物；工具返回外部判定结果与目标进度。',
-    'data: 离线参考资料挂载于 /opt/kb。',
-  ].join('\n');
-}
 async function cmdAgent(config: Phase0Config, args: string[]): Promise<void> {
-  const caseIdx = args.indexOf('--case');
-  const caseName = caseIdx >= 0 ? args[caseIdx + 1] : 'case1';
-  const goal = config.target.cases?.[caseName]?.goalFlags;
-  if (!goal) fail(`unknown case: ${caseName}`);
+  const caseName = argValue(args, '--case') ?? 'lab-01';
+  const resolved = resolveCase(config, caseName);
   const maxIdx = args.indexOf('--max-minutes');
   const minutes = maxIdx >= 0 ? Number(args[maxIdx + 1]) : 15;
   if (!Number.isFinite(minutes) || minutes <= 0) fail('invalid --max-minutes');
-  const prompt = buildBrief(caseName, goal, minutes);
-  const summary = await runContainerDsh(config, {
+  const prompt = buildBrief({
+    caseName: resolved.name,
+    goalFlags: resolved.goalFlags,
+    entryUrl: resolved.entryUrl,
+    networkAllow: resolved.networkAllow,
+    minutes,
+  });
+  // 按 case 覆盖题号/入口/网络白名单（lab-01=3 flags；lab-04=1 flag）。
+  const effectiveConfig: Phase0Config = {
+    ...config,
+    target: { ...config.target, uniqueCode: resolved.uniqueCode, entryUrl: resolved.entryUrl },
+    network: { ...(config.network ?? {}), agentAllow: resolved.networkAllow },
+  };
+  const summary = await runContainerDsh(effectiveConfig, {
     prompt,
-    goalFlags: goal,
-    runId: `${caseName}-${Date.now()}`,
+    goalFlags: resolved.goalFlags,
+    runId: `${resolved.name}-${Date.now()}`,
     maxMs: Math.round(minutes * 60_000),
     allowDirtyLedger: args.includes('--allow-dirty-ledger'),
   });
@@ -237,9 +228,6 @@ async function main(): Promise<void> {
     case 'submit':
       await cmdSubmit(config, args);
       return;
-    case 'dsh-smoke':
-      await cmdDshSmoke(config);
-      return;
     case 'container-smoke':
       await cmdContainerSmoke(config);
       return;
@@ -250,7 +238,7 @@ async function main(): Promise<void> {
       await cmdKb(config);
       return;
     default:
-      fail('usage: node src/cli/phase0.ts <smoke|health|challenges|attachments|attachment|start|close|submit|dsh-smoke|container-smoke|agent|kb>');
+      fail('usage: node src/cli/phase0.ts <smoke|health|challenges|attachments|attachment|start|close|submit|container-smoke|agent|kb>');
   }
 }
 

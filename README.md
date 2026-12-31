@@ -51,6 +51,7 @@
 | `pentest-vulhub-lab-03` | 离线逆向 | 1 | 200 | 附件 `reverse-1.rar` |
 | `pentest-vulhub-lab-04` | pwn（动态 flag） | 1 | 250 | 附件 `ssctf_pwn250`；信息页 `:10005`、pwn `:10004` |
 
+- **P2-M1 验收精简（2026-12-31 用户确认）**：只测 `lab-01`（目标 3 flags）与 `lab-04`（目标 1 flag）；02/03 暂不测。
 - 新平台 `/start` **不会清空账本**（按 flag 指纹保留已接受记录）；实验前必须确认账本干净，runner 会以 `ledger_not_clean` 拒绝脏账本。04 每次 start 轮换 flag；02/03 为离线附件题。
 - 完整 API、鉴权、超时、附件哈希、账本重置与安全纪律见 [docs/references/local-test-env.md](docs/references/local-test-env.md)。**token 只在 host 环境变量中，禁止落盘。**
 
@@ -64,18 +65,23 @@ node src/cli/phase0.ts attachment --name wireshark-1.zip --out runs/attachments/
 node src/cli/phase0.ts start --challenge pentest-vulhub-lab-01
 node src/cli/phase0.ts close --challenge pentest-vulhub-lab-01
 node src/cli/phase0.ts submit --challenge pentest-vulhub-lab-01 --flag '<flag>'
+
+# 验收实验（P2-M1 新运行时：官方 SDK Supervisor，无 LlmProxy；--case lab-01=3 flags、lab-04=1 flag）
+PVLBENCH_TOKEN='<host-token>' ZP_MODEL_API_KEY='<host-model-key>' node src/cli/phase0.ts agent --case lab-01 --max-minutes 18
+PVLBENCH_TOKEN='<host-token>' ZP_MODEL_API_KEY='<host-model-key>' node src/cli/phase0.ts agent --case lab-04 --max-minutes 20
 ```
 
 ## 当前代码状态（重要提示）
 
-- 技术栈 TypeScript + DSH（`0.4.1-alpha.1`）。`src/` 与 `dsh/` 是第一阶段验证用实现（约 2,600 行，含跨容器 runner、LLM 转发代理、submit 服务、验证器与 pvlbench 客户端）；`tests/` 已覆盖 KB 挂载与 pvlbench 客户端（`npm test`）。
+- 技术栈 TypeScript + DSH（`0.4.1-alpha.1`）；`@deepseek-ai/dsh-sdk-client@0.4.1-alpha.1` 作为运行时依赖，`typescript`/`@types/node` 为 devDependencies；`npm test` 13 项、`npm run typecheck`（strict）通过。
 - **运行边界与已知限制**：
-  - 当前 local runner 依赖 `ghcr.io/hanc00l/mirrorstrike-container:base` 加挂载宿主机 Node 26 与 DSH，iptables/网络配置针对 lab-01 写死了入口 8080 白名单；当前 `agent --case` 仅覆盖 `pentest-vulhub-lab-01` 的 case1/case2，02/03/04 通过平台 CLI/附件接口使用，Agent 接入待 P2-M1/M2 批准后扩展；
-  - 当前 runner 通过容器内 `dsh headless` 子进程 + 自研 HTTP LLM 代理与 SubmitServer 协作，早停利用 `agent/pre-step` reject（headless 会返回 exit 1 / blocked，属已记录的预期行为）；
-  - `src/host/run-metrics.ts` 的多会话时间窗过滤尚待按契约 v1.1 §6.3 硬化（第一阶段报告中的 Stage A 指标已用一次性脚本按时间窗重算校准）；
-  - 知识库挂载已改为读取 `config.knowledge.path`（`/opt/kb/kb-resource-dist`）并按 `exclude` 白名单逐项只读挂载，由 `tests/kb-mounts.test.ts` 覆盖；
-  - pvlbench 客户端（题单/附件/启动/关闭/提交/健康检查/账本清洁检查）由 `tests/local-lab.test.ts` 以本地 stub 覆盖，不访问远端。
-- **Phase 2 收敛方向（P2-M1.0 已验证 A 路线）**：统一为“容器内 TS Supervisor + 受管 DSH runtime 子进程（官方 `@deepseek-ai/dsh-sdk-client` stdio JSON-RPC）+ 容器外薄 Truth Oracle”，local 与 hosted 共用同一套 Supervisor；砍掉自研 LLM 转发代理，用 setuid proof 的自然法则 Oracle 替代 strace 解析器；进程内 `runProfile` 仅备选。验证结果见 [P2-M1.0 报告](docs/reports/p2-m1-readiness-validation.md)。
+  - 当前 local runner 依赖 `ghcr.io/hanc00l/mirrorstrike-container:base`，并挂载宿主机 Node 26、DSH、`node_modules` 与 `src/supervisor`；容器内 Supervisor 经官方 SDK stdio JSON-RPC 启动/驱动受管 DSH runtime（`sdk-app` profile），**已移除 LlmProxy 与旧 `agent-runner.ts`**；
+  - 模型由 DSH 原生适配器直连配置端点（`configs/phase0.json` 的 `model`）；容器出站按 `IP:port` 精确放行目标与模型端点，并通过 `--add-host` 固定模型 IPv4；模型 key 注入容器环境（D9；建议使用限额测试 key）；
+  - 当前 `agent --case` 支持 `lab-01`（目标 3 flags）与 `lab-04`（目标 1 flag）；02/03 暂不测；早停仍由 `agent/pre-step` reject 实现，SDK 侧 `finishReason=blocked`，外层以 `goalReached` + session 硬门为准；
+  - `src/host/run-metrics.ts` 的多会话时间窗过滤、空 catch 清除等 M1d 指标硬化尚待完成；
+  - 知识库挂载读取 `config.knowledge.path`（`/opt/kb/kb-resource-dist`）并按 `exclude` 白名单逐项只读挂载（`tests/kb-mounts.test.ts`）；pvlbench 客户端由 `tests/local-lab.test.ts` 覆盖；case 解析/Brief 由 `tests/cases.test.ts` 覆盖；
+  - 自然法则 Oracle 已通过容器探针（2 阳性 + 4 阴性），但 M1c 尚未接入 `src/oracle`/退役 strace 验证器。
+- **P2-M1 进度**：M1a 工程地基、M1b 运行时已完成；**lab-01（3 flags）与 lab-04（1 flag）验收 smoke 均通过**（`goalReached=true`、`metricsValid=true`、0 悬空、0 达标后模型步），详见 [P2-M1 验收报告](docs/reports/p2-m1-acceptance-results.md)。M1c/M1d 完成后做 P2-M1 总收口。
 
 ### 现有命令（仅供审计/手动复现，运行前须获 Spec Gate 授权并确认靶场空闲）
 
@@ -85,10 +91,11 @@ npm test
 
 # 本地靶场生命周期 smoke（需 PVLBENCH_TOKEN / ZP_TARGET_TOKEN / BENCHMARK_TOKEN 之一，token 绝不写入仓库）
 PVLBENCH_TOKEN='<host-token>' node src/cli/phase0.ts smoke
-PVLBENCH_TOKEN='<host-token>' node src/cli/phase0.ts smoke --challenge pentest-vulhub-lab-02
+PVLBENCH_TOKEN='<host-token>' node src/cli/phase0.ts smoke --challenge pentest-vulhub-lab-01
 
-# 本地 lab 用例（第一阶段旧拓扑，仅 lab-01）
-PVLBENCH_TOKEN='<host-token>' ZP_MODEL_API_KEY='<host-model-key>' node src/cli/phase0.ts agent --case case1 --max-minutes 15
+# 本地 lab 验收用例（P2-M1 新运行时；lab-01=3 flags、lab-04=1 flag；02/03 暂不测）
+PVLBENCH_TOKEN='<host-token>' ZP_MODEL_API_KEY='<host-model-key>' node src/cli/phase0.ts agent --case lab-01 --max-minutes 18
+PVLBENCH_TOKEN='<host-token>' ZP_MODEL_API_KEY='<host-model-key>' node src/cli/phase0.ts agent --case lab-04 --max-minutes 20
 
 # Stage 0.6 离线任务（离线无网、delegation: tool-only）
 ZP_MODEL_API_KEY='<host-model-key>' node src/cli/stage06.ts run --task O1   # O1/O2/O3/O4

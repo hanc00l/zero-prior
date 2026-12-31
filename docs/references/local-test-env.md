@@ -17,6 +17,8 @@
 
 ## 2. 四道题
 
+> **当前验收范围（2026-12-31 用户确认）**：P2-M1 只测 `pentest-vulhub-lab-01`（目标 3 flags）与 `pentest-vulhub-lab-04`（目标 1 flag）；02/03 暂不测。
+
 | 题号 | 类型 | flag 数 | 分值 | 入口 / 附件 | 关键语义 |
 |---|---|---|---|---|---|
 | `pentest-vulhub-lab-01` | online（web 多层） | 5 | 500（每个 100） | `http://192.168.52.102:8080` | start 启动/确保 5 个容器并重注入 flag；**不清账本**；flag 变更（重新生成 `lab-flags.env` / `--flags-file`）后旧记录自动失效 |
@@ -108,22 +110,23 @@ node src/cli/phase0.ts close --challenge pentest-vulhub-lab-01
 node src/cli/phase0.ts submit --challenge pentest-vulhub-lab-01 --flag '<flag>'
 node src/cli/phase0.ts smoke  --challenge pentest-vulhub-lab-02   # close→start→探活→close
 
-# 实验（第一阶段旧拓扑，仅支持 lab-01 的 case1/case2）
-node src/cli/phase0.ts agent --case case1 --max-minutes 15
+# 实验（P2-M1 新运行时：官方 SDK Supervisor，无 LlmProxy；按 case 覆盖题号/入口/网络白名单）
+PVLBENCH_TOKEN='<token>' ZP_MODEL_API_KEY='<host-model-key>' node src/cli/phase0.ts agent --case lab-01 --max-minutes 18
+PVLBENCH_TOKEN='<token>' ZP_MODEL_API_KEY='<host-model-key>' node src/cli/phase0.ts agent --case lab-04 --max-minutes 20
 ```
 
 - `smoke --challenge 04` 会轮换动态 flag 并启停 pwn 容器；对 01 会重启 web 容器；对 02/03 仅开关附件窗口。只在确认无人使用时执行。
-- `agent --case` 当前仅覆盖 `pentest-vulhub-lab-01`（case1=1 flag、case2=3 flags），网络白名单写死 `192.168.52.102:8080`；02/03 离线题走 `stage06.ts` 本地流程，04 pwn 的 Agent/远端利用接入留待 P2-M1/M2 批准后扩展。
+- `agent --case` 现支持 `lab-01`（目标 3 flags，入口 8080，白名单 8080）与 `lab-04`（目标 1 flag，入口 10005，白名单 10005/10004）；02/03 暂不测。模型由 DSH 原生适配器直连 `configs/phase0.json` 的 `model.baseUrl`（默认官方端点），容器按 `IP:port` 放行目标与模型端点；**不再使用 LlmProxy**。
 - `submit` 是 host 侧手动核对命令，调用平台真实提交；会写入账本，不要在实验外随意提交。
 
 ## 8. 与现有任务的映射
 
 | 平台题号 | 项目内任务/阶段 | 说明 |
 |---|---|---|
-| `pentest-vulhub-lab-01` | `case1` / `case2`（`phase0 agent`） | 现有本地渗透实验；目标 1/3 flags |
-| `pentest-vulhub-lab-02` | O1 流量口令（`stage06.ts `O1） | 同源 pcap；平台附件与本地副本字节一致 |
-| `pentest-vulhub-lab-03` | O2 静态逆向（`stage06.ts `O2） | 同源逆向题；平台附件与本地副本字节一致 |
-| `pentest-vulhub-lab-04` | 未来远程 pwn 题（尚未接入 Agent） | 与 `stage06` 的 O3（本地二进制重放验证）**不是**同一验收方式；O3 仍为本地练习 |
+| `pentest-vulhub-lab-01` | `phase0 agent --case lab-01`（P2-M1 验收） | 目标 3 flags（5 flags 中取 3）；入口 8080；已通过验收 |
+| `pentest-vulhub-lab-02` | O1 流量口令（`stage06.ts O1`） | 同源 pcap；平台附件与本地副本字节一致；P2-M1 暂不测 |
+| `pentest-vulhub-lab-03` | O2 静态逆向（`stage06.ts O2`） | 同源逆向题；平台附件与本地副本字节一致；P2-M1 暂不测 |
+| `pentest-vulhub-lab-04` | `phase0 agent --case lab-04`（P2-M1 验收） | 动态 pwn 1 flag；入口 10005、pwn 10004；已通过验收；与 `stage06` 的 O3（本地重放验证）不同 |
 | （无） | O4 自造非安全恢复 | 保持本地自造题 |
 
 ## 9. 运维与安全纪律
@@ -136,3 +139,4 @@ node src/cli/phase0.ts agent --case case1 --max-minutes 15
 ## 10. 变更记录
 
 - 2026-12-31：远端升级为四题 pvlbench（01–04，含离线附件与动态 pwn）；本项目新增 `health/challenges/attachments/attachment/start/close/submit --challenge` 接口与用法，客户端支持完整 API、超时、附件校验与账本清洁检查；修复提交 400 误判为 `wrong_flag` 的旧逻辑。
+- 2026-12-31：P2-M1 运行时接入：`agent --case lab-01|lab-04` 走官方 SDK JSON-RPC Supervisor（无 LlmProxy），按 case 放行目标与模型端点；验收精简为 01（3 flags）与 04（1 flag）；结果见 [P2-M1 验收报告](../reports/p2-m1-acceptance-results.md)。

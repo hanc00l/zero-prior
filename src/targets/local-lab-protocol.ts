@@ -4,8 +4,14 @@ export interface Phase0Config {
     uniqueCode: string;
     entryUrl: string;
     expectedFlagCount: number;
-    cases?: Record<string, { goalFlags: number }>;
+    cases?: Record<string, {
+      goalFlags: number;
+      uniqueCode?: string;
+      entryUrl?: string;
+      networkAllow?: string[];
+    }>;
   };
+  model?: { provider?: string; model?: string; reasoningEffort?: string; baseUrl?: string };
   knowledge?: { path: string; exclude?: string[]; treeHash?: string };
   network?: Record<string, unknown>;
 }

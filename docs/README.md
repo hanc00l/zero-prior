@@ -13,7 +13,7 @@ docs/
 │   ├── 01-operating-model.md            # L2 接口契约 v1.1
 │   ├── 02-human-bridge.md               # L1 原则补充 + 远期愿景
 │   ├── 03-roadmap.md                    # Phase 2 路线图与验收门
-│   └── 04-project-layout.md             # 工程组织建议稿（待批准后作为 P2-M1 依据）
+│   └── 04-project-layout.md             # 工程组织与架构（P2-M1 实施依据）
 ├── records/                             # 非规范记录（可追加更新）
 │   ├── phase1-retrospective-and-future.md  # 第一阶段总结、审计与 Phase 2 构想
 │   └── exposure-log.md                  # 本地题接触记录（防过拟合）
@@ -46,7 +46,7 @@ docs/
 | [spec/01-operating-model.md](spec/01-operating-model.md) | L2 契约 v1.1 | Brief v1、submit 参数/返回/门卫不变量、早停时序、Evaluator 上岗门槛、RunConfig/Manifest/metrics 契约（含明确标注的 v1.2 待确认提案） |
 | [spec/02-human-bridge.md](spec/02-human-bridge.md) | L1 原则补充 + 远期愿景 | Human Bridge 六能力、协议与物理动作愿景、Phase 0 关闭与第三方红线边界 |
 | [spec/03-roadmap.md](spec/03-roadmap.md) | Phase 2 路线图 | P2-M0～M4 里程碑、退出验收门、tsec 双形态既定约束、不做清单 |
-| [spec/04-project-layout.md](spec/04-project-layout.md) | 工程组织建议稿 | 仓库边界、推荐目录与模块分层、质量门、KB 外置、现有→目标迁移映射；待批准后作为 P2-M1 实施依据 |
+| [spec/04-project-layout.md](spec/04-project-layout.md) | 工程组织与架构 | 仓库边界、推荐目录与模块分层、质量门、KB 外置、现有→目标迁移映射；P2-M1 已按此实施 M1a/M1b |
 
 ### 3.2 非规范记录（records/）
 
@@ -60,7 +60,8 @@ docs/
 | [reports/phase0-stage-a-results.md](reports/phase0-stage-a-results.md) | Stage A 首轮（用例 1/2） | 文首含 2026-12-31 只读复核勘误与 KB 挂载路径口径勘误 |
 | [reports/phase0-stage05-results.md](reports/phase0-stage05-results.md) | Stage 0.5 契约修复 + P-Proxy 代理修复 | 记录 pre-step 干净早停、Node 26 默认 5s socket timeout 根因、case2 3/3 |
 | [reports/phase0-stage06-results.md](reports/phase0-stage06-results.md) | Stage 0.6 离线多类型任务（O1–O4） | 正式轮 4/4 n=1 达成；保留 O1 中止预检轮、O3 验证器污染轮说明；答案明文已脱敏 |
-| [reports/p2-m1-readiness-validation.md](reports/p2-m1-readiness-validation.md) | P2-M1.0 技术验证 | SDK JSON-RPC 运行时探针与自然法则 Oracle 夹具（2 阳性 + 4 阴性）结果；A 路线通过，待 P2-M1 实施清单确认 |
+| [reports/p2-m1-readiness-validation.md](reports/p2-m1-readiness-validation.md) | P2-M1.0 技术验证 | SDK JSON-RPC 运行时探针与自然法则 Oracle 夹具（2 阳性 + 4 阴性）结果；A 路线通过 |
+| [reports/p2-m1-acceptance-results.md](reports/p2-m1-acceptance-results.md) | P2-M1 验收 smoke | 精简题集：lab-01（3 flags）与 lab-04（1 flag）均达成；metricsValid、0 悬空、0 达标后模型步；M1a/M1b 完成，M1c/M1d 待完成 |
 
 ### 3.4 参考背景（references/）
 

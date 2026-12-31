@@ -15,20 +15,21 @@
 - 文档目录规范化（2026-12-31）：`docs/` 重组为 `spec/`、`records/`、`reports/`、`references/`、`archive/` 五类并固化文档规范，见 [docs/README.md](../README.md)（旧路径迁移表见其 §5）。
 - 本地测试环境接入（2026-12-31）：远端 `192.168.52.102` 升级为四题 pvlbench（01 web / 02 pcap / 03 reverse / 04 pwn）；项目接入客户端、CLI 与账本清洁防护，用法见 [local-test-env.md](../references/local-test-env.md)；实验口径仍按各里程碑审批执行。
 - P2-M1.0 技术验证（2026-12-31，用户批准）：A 路线（官方 SDK JSON-RPC 驱动 DSH runtime 子进程）通过：单次模型请求、submit accepted 后 0 额外模型步、无 LlmProxy；自然法则 Oracle 容器自检 2 阳性 + 4 阴性通过；见 [reports/p2-m1-readiness-validation.md](../reports/p2-m1-readiness-validation.md)。
+- P2-M1 运行时验收（2026-12-31，用户批准并精简题集）：M1a 工程地基、M1b 运行时完成；**lab-01（目标 3 flags）与 lab-04（目标 1 flag）验收 smoke 均通过**（goalReached、metricsValid、0 悬空、0 达标后模型步；无 LlmProxy、按 IP:port 放行模型与目标）；见 [reports/p2-m1-acceptance-results.md](../reports/p2-m1-acceptance-results.md)。M1c Oracle 接入与 M1d 指标硬化待完成。
 
 ## 1. 里程碑总表
 
 | 里程碑 | 目标 | 核心交付 | 退出验收门（达标后停下汇报） |
 |---|---|---|---|
 | **P2-M0 文档分层与工程组织收口** | 三层分离、消除旧文矛盾、明确仓库与外部资产边界 | 宪法 v2.0、契约 v1.1、本文档、总地图、04 目录与架构建议、AGENTS.md、archive/reports 归档、docs 五类目录规范；KB 外置与首套单测 | **已完成** |
-| **P2-M1 统一运行时与可信 Oracle 底座** | 消灭跨容器 HTTP 代理粘合层故障与判分器自伤 | 按 [04-project-layout.md](04-project-layout.md)（待批准）收敛模块；容器内 TS Supervisor + 受管 DSH runtime 子进程（官方 SDK JSON-RPC，local/hosted 共用；进程内 `runProfile` 仅备选，P2-M1.0 已验证 A）；砍自研 LLM 转发代理与旧 agent-runner；RunConfig 外置；setuid 权限隔离 proof 验证器（P2-M1.0 已过 2 阳性 + 4 阴性夹具）；判分器上岗测试夹具；指标脚本硬化；补 tsconfig strict 与依赖/锁文件 | **验收不限定 lab-01 case1/case2**（题集在 P2-M1 执行清单确定）；每轮 `close→start→ready→run→close` 且**轮前确认平台账本干净**；均 goalReached、metricsValid=true、0 悬空、0 达标后模型步 |
+| **P2-M1 统一运行时与可信 Oracle 底座**（进行中：M1a/M1b 完成，M1c/M1d 待完成） | 消灭跨容器 HTTP 代理粘合层故障与判分器自伤 | 按 [04-project-layout.md](04-project-layout.md) 收敛模块；容器内 TS Supervisor + 受管 DSH runtime 子进程（官方 SDK JSON-RPC，local/hosted 共用；进程内 `runProfile` 仅备选，P2-M1.0 已验证 A）；砍自研 LLM 转发代理与旧 agent-runner（已完成）；RunConfig/模型参数外置（已加 model 配置）；setuid 权限隔离 proof 验证器（探针已过 2 阳性 + 4 阴性，待接入）；判分器上岗测试夹具；指标脚本硬化；tsconfig strict 与依赖/锁文件（已完成） | **已按精简题集通过（2026-12-31）：lab-01 目标 3 flags + lab-04 目标 1 flag**；均 goalReached、metricsValid=true、0 悬空、0 达标后模型步；02/03 暂不测；M1c/M1d 完成后做 P2-M1 总收口 |
 | **P2-M2 模型原生先验图谱与自建随机 flag 泛化池** | 研究模型原生先验与“规则事实”纠偏（Zero-Prior 核心科学目标） | 12–20 个随机 flag 自建本地题（练习/留出分离）；Model Prior Atlas 目录；H4 消融（错误提交不扣分规则事实的透明声明）验证；自发分工触发条件实验 | 在练习集得到 H4 结果，并在**未调参的留出集**验证是否迁移；形成 Phase 2 中期研究汇报 |
 | **P2-M3 与 mirrorStrike 受控对照** | 回答“重构是否更好/更省” | 同模型同 thinking 的默认产品对默认产品 A/B；优先测自建随机 flag 留出池与未接触题；指标含 solve、逐 flag 首见→提交滞后、cache 后成本、误完成 | 完成约定样本（如每题 n=3 起）并给出含可供性差异声明的对照报告 |
 | **P2-M4 tsec local 开卷适配与 hosted 闭卷出分** | 业务目标：tsec benchmark 高分 | tsec local start/close/submit、VPN、`IP:port` 白名单、平台原因透传与交旗门卫、极简确定性外层调度（无难度标签进简报）；hosted ≤3GiB all-in-one 镜像、key 烘镜像、网关后缀幂等改写 | 先在 tsec local 跑通闭环并记录开卷 exposure-log；再将冻结候选包提交 hosted 闭卷终审（只看最终分，不做 prompt 爬山） |
 
 ## 2. tsec 双形态的关键既定约束（来自已确认事实，落地 P2-M4 时遵循）
 
-> P2-M1 起的目录与模块边界建议以 [04-project-layout.md](04-project-layout.md) 为准（待用户批准后生效）；KB 权威位置为 `/opt/kb/kb-resource-dist`（与 mirrorStrike 兼容共用，排除 `playbook-tsec`），仓库不保存副本。
+> P2-M1 起的目录与模块边界以 [04-project-layout.md](04-project-layout.md) 为实施依据（用户已批准 P2-M1 实现）；KB 权威位置为 `/opt/kb/kb-resource-dist`（与 mirrorStrike 兼容共用，排除 `playbook-tsec`），仓库不保存副本。
 
 1. **local（开卷）与 hosted（闭卷）的性质差异**：local 有完整日志和过程可看、题集有限、用于调试归因（接触题记入 exposure-log）；hosted 严格闭卷——平台改版后 `status/result/model-usage` 查询接口也已不可用，**只能看最终分数、无任何过程查看路径，且不做任何外部日志侧路**。hosted 分数只用来比较冻结的完整候选包，绝不单轮归因。
 2. **共享 IP+端口**：出站白名单精确到 `IP:port`（由 `/start` 返回的 `container_addr` 编译），绝不按整个共享 IP 放行导致串题；Agent 简报只正向声明本题授权实例范围。

@@ -78,6 +78,7 @@
 - 文档目录规范化（2026-12-31）：`docs/` 重组为 `spec/`、`records/`、`reports/`、`references/`、`archive/` 五类，删除 `zero-prior-design.md` 重定向占位；全库链接与 `prior-art.md` 本地路径已同步，规范见 [docs/README.md](../README.md)。
 - 本地测试环境接入（2026-12-31）：远端 pvlbench 升级为四题（01–04）；`src/targets/local-lab.ts` 对齐题单/附件/启停/提交/健康检查与账本清洁检查，CLI 新增 `health/challenges/attachments/attachment/start/close/submit --challenge`；用法与安全纪律见 [references/local-test-env.md](../references/local-test-env.md)。
 - P2-M1.0 技术验证（2026-12-31）：A 路线 SDK JSON-RPC 运行时探针通过（1 次模型请求、0 额外模型步、无 LlmProxy）；自然法则 Oracle 容器夹具 2 阳性 + 4 阴性通过；见 [reports/p2-m1-readiness-validation.md](../reports/p2-m1-readiness-validation.md)。
+- P2-M1 实施进度（2026-12-31）：**M1a**（`@deepseek-ai/dsh-sdk-client`、`typescript`/`@types/node`、`tsconfig.json` strict、`typecheck`、lockfile）与 **M1b**（`src/supervisor/entry.ts`、`src/contract/cases.ts`；删除 `src/host/llm-proxy.ts` 与 `agent-runner.ts`；容器内 SDK Supervisor + 模型端点 `IP:port` 白名单）完成；**lab-01（3 flags）+ lab-04（1 flag）验收通过**（见 [reports/p2-m1-acceptance-results.md](../reports/p2-m1-acceptance-results.md)）。**M1c**（自然法则 Oracle 接入/退役 strace）与 **M1d**（指标硬化等）待完成。
 - Git 初始化与发布规范（2026-12-31）：建立本地仓库与 `v0.1.0` / `v0.1.0-test` 分支（当前 `v0.1.0-test`），加入 MIT `LICENSE`、完善 `.gitignore`、补充 `configs/*-example.yaml` 样例；分支策略见 [AGENTS.md](../../AGENTS.md) §6 与 [configs/README.md](../../configs/README.md)。
 
 ---
@@ -199,8 +200,8 @@
 |---|---|---|---|
 | `src/host/kb-mounts.ts` + `tests/kb-mounts.test.ts` | `src/world/kb-mounts.ts` + `tests/unit/kb-mounts.test.ts` | 移动并保持测试通过 | P2-M1 |
 | `src/host/container-runner.ts` | `src/world/container.ts` + `src/supervisor/bootstrap.ts` + `src/metrics/*` | 拆分；去掉 headless 输出解析与 LlmProxy；提交经薄通道到 host Oracle | P2-M1 |
-| `src/host/llm-proxy.ts` | 无 | **删除**（DSH 原生直连模型） | P2-M1 |
-| `src/host/agent-runner.ts` | 无 | **删除**（已被 container-runner 取代的死代码） | P2-M1 |
+| `src/host/llm-proxy.ts` | 无 | **已删除**（DSH 原生直连模型） | P2-M1（已完成） |
+| `src/host/agent-runner.ts` | 无 | **已删除**（已被 container-runner 取代的死代码） | P2-M1（已完成） |
 | `src/host/submit-server.ts` | `src/oracle/submit-gateway.ts` + `src/supervisor/submit-tool.ts` | 拆分：门卫/回执归 oracle，工具归 supervisor | P2-M1 |
 | `src/host/pwn-verifier.ts` | `src/oracle/natural-law.ts` | 用 setuid + `nobody` + `0400` proof 替代 strace 解析；配齐上岗夹具 | P2-M1 |
 | `src/host/round.ts` | `src/targets/local-lab-round.ts` | 移动；保持 close→start→close 语义 | P2-M1 |
@@ -241,6 +242,6 @@
 
 ## 7. 待用户拍板
 
-1. 是否认可 §2 推荐目录与 §3 架构组织，作为 P2-M1 的实施依据？
-2. P2-M1 开始时是否允许执行 `git init`、补 `tsconfig.json`（strict）与 `scripts/` 检查工具？
+1. P2-M1 已按 §2/§3 实施 M1a/M1b，并通过 lab-01（3 flags）+ lab-04（1 flag）验收；M1c/M1d 剩余切片继续推进。
+2. `git init`、`tsconfig.json`（strict）、依赖/锁文件已完成；`scripts/` 文档/密钥检查脚本仍待补。
 3. `empty/` 已确认**暂时保留至 P2-M1**（2026-12-31 用户确认）；平台附件接口已接入，`/opt/mirrorstrike/test-attach` 本地副本与 `tasks/` 的替换排期待定。

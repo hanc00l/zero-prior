@@ -10,5 +10,6 @@
 
 - 任何含 token、模型 key、flag/口令明文或本机私有值的配置**不得入库**；实际文件写入 `.gitignore`，并在同目录提供 `*-example.yaml` 样例。
 - 平台 token 只经 host 环境变量（`ZP_TARGET_TOKEN` / `PVLBENCH_TOKEN` / `BENCHMARK_TOKEN`）；模型 key 可放宿主机 `~/.dsh/.credentials.yaml`（chmod 600）或 `ZP_MODEL_API_KEY`。
+- `phase0.json` 当前包含 pvlbench 两个验收 case（`lab-01`=3 flags、`lab-04`=1 flag）与 `model` 直连配置；`phase0-example.yaml` 同步。
 - `dsh/*.patch.yml` 是无密钥的 DSH 运行时配置资产，直接入库，无需样例。
 - 本地测试环境接口、账本语义与安全纪律见 [../docs/references/local-test-env.md](../docs/references/local-test-env.md)。

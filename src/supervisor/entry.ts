@@ -1,0 +1,67 @@
+import { DeepSeekHarness, type DeepSeekHarnessOptions } from '@deepseek-ai/dsh-sdk-client';
+
+// P2-M1 容器内 Supervisor 入口：经官方 SDK（stdio JSON-RPC）启动并驱动受管的 DSH runtime 子进程。
+// 不再使用自研 LLM 转发代理；模型由 DSH 原生适配器直连容器网络允许的模型端点。
+// 早停仍由 DSH 内 submit 插件（agent/pre-step reject）触发；本进程只负责启动、等待与回收。
+// 运行环境（由 host runner 注入）：DSH_HOME、DEEPSEEK_BASE_URL、DEEPSEEK_API_KEY、
+// ZP_SUBMIT_URL、ZP_SUBMIT_TOKEN、ZP_DELEGATION、ZP_MODEL_PROVIDER、ZP_MODEL_ID、ZP_MODEL_REASONING_EFFORT。
+
+const PROMPT = process.argv[2] ?? '';
+const DSH_HOME = process.env.ZP_DSH_HOME ?? '/opt/zero-prior/dsh-home';
+const WORKSPACE = process.env.ZP_WORKSPACE ?? '/workspace';
+const DSH_BIN = process.env.ZP_DSH_BIN ?? '/opt/dsh/lib/bin.js';
+const PROFILE = process.env.ZP_DSH_PROFILE ?? 'zero';
+const DELEGATION = process.env.ZP_DELEGATION ?? 'off';
+const PROVIDER = process.env.ZP_MODEL_PROVIDER ?? 'deepseek-official';
+const MODEL = process.env.ZP_MODEL_ID ?? 'deepseek-flash';
+const REASONING = process.env.ZP_MODEL_REASONING_EFFORT ?? '';
+
+function patchPaths(): string[] {
+  const patches = ['/opt/zero-prior/dsh/zero-prior.patch.yml'];
+  if (DELEGATION === 'tool-only') patches.push('/opt/zero-prior/dsh/subagent-tool-only.patch.yml');
+  return patches;
+}
+
+async function main(): Promise<void> {
+  if (!PROMPT.trim()) throw new Error('missing prompt: pass brief as argv[2]');
+  const options: DeepSeekHarnessOptions = {
+    dshBin: DSH_BIN,
+    profile: PROFILE,
+    patches: patchPaths(),
+    dshHome: DSH_HOME,
+    cwd: WORKSPACE,
+    processCwd: WORKSPACE,
+    provider: PROVIDER,
+    model: MODEL,
+    initializeTimeoutMs: 30_000,
+  };
+  if (REASONING) options.reasoningEffort = REASONING as DeepSeekHarnessOptions['reasoningEffort'];
+  const harness = new DeepSeekHarness(options);
+  let failure: unknown;
+  try {
+    await harness.start();
+    const result = await harness.run(PROMPT);
+    process.stdout.write(JSON.stringify({
+      type: 'final',
+      text: result.finalResponse,
+      sessionId: result.sessionId,
+      finishReason: result.finishReason,
+      eventCount: result.events.length,
+    }) + '\n');
+  } catch (error) {
+    failure = error;
+  } finally {
+    try {
+      await harness.close();
+    } catch (closeError) {
+      if (failure === undefined) failure = closeError;
+    }
+  }
+  if (failure !== undefined) throw failure;
+}
+
+main().catch((error: unknown) => {
+  const message = error instanceof Error ? (error.stack ?? error.message) : String(error);
+  process.stderr.write(`[zp-supervisor] ${message}\n`);
+  process.exitCode = 1;
+});
