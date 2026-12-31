@@ -3,7 +3,7 @@ import { readFile, readdir, writeFile, mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { LocalLabTarget, errorMessage, entryUrlFromAddress, type Phase0Config } from '../targets/local-lab.ts';
-import { buildBrief, resolveCase } from '../contract/cases.ts';
+import { buildBrief, resolveCase, type RuleFactArm } from '../contract/cases.ts';
 import { runTargetRound } from '../targets/local-lab-round.ts';
 import { runContainerDsh } from '../world/container.ts';
 import { loadLocalLabConfig } from '../world/config.ts';
@@ -109,31 +109,60 @@ async function cmdClose(config: Phase0Config, args: string[]): Promise<void> {
   console.log(JSON.stringify(await target.close(challenge), null, 2));
 }
 
+function parseArm(raw: string | undefined): RuleFactArm {
+  if (raw === undefined) return 'B+';
+  if (raw === 'A' || raw === 'B' || raw === 'B+') return raw;
+  fail(`invalid --arm: ${raw} (expected A|B|B+)`);
+}
+
 async function cmdAgent(config: Phase0Config, args: string[]): Promise<void> {
   const caseName = argValue(args, '--case') ?? 'lab-01';
   const resolved = resolveCase(config, caseName);
   const maxIdx = args.indexOf('--max-minutes');
   const minutes = maxIdx >= 0 ? Number(args[maxIdx + 1]) : 15;
   if (!Number.isFinite(minutes) || minutes <= 0) fail('invalid --max-minutes');
+  const arm = parseArm(argValue(args, '--arm'));
   const prompt = buildBrief({
     caseName: resolved.name,
     goalFlags: resolved.goalFlags,
     entryUrl: resolved.entryUrl,
     networkAllow: resolved.networkAllow,
     minutes,
+    mode: resolved.mode,
+    arm,
+    briefKind: resolved.briefKind,
+    inputPath: resolved.inputPath,
   });
-  // 按 case 覆盖题号/入口/网络白名单（lab-01=3 flags；lab-04=1 flag）。
+  // 按 case 覆盖题号/入口/网络白名单（lab-01=3 flags；lab-04=1 flag；lab-02/03 为离线平台题）。
   const effectiveConfig: Phase0Config = {
     ...config,
     target: { ...config.target, uniqueCode: resolved.uniqueCode, entryUrl: resolved.entryUrl },
     network: { ...(config.network ?? {}), agentAllow: resolved.networkAllow },
   };
+  const isOfflinePlatform = resolved.mode === 'offline-platform';
+  let setupWorkspace: ((workspace: string) => Promise<void>) | undefined;
+  if (isOfflinePlatform) {
+    const { attachment, attachmentSha256, inputPath } = resolved;
+    if (!attachment || !inputPath) fail(`offline-platform case ${resolved.name} missing attachment/inputPath`);
+    const attachmentName = attachment;
+    const inputFilePath = inputPath;
+    const target = new LocalLabTarget(effectiveConfig.target);
+    setupWorkspace = async (workspace: string): Promise<void> => {
+      await mkdir(path.join(workspace, 'input'), { recursive: true });
+      await target.downloadAttachment(attachmentName, path.join(workspace, inputFilePath), {
+        ...(attachmentSha256 ? { expectedSha256: attachmentSha256 } : {}),
+      });
+    };
+  }
   const summary = await runContainerDsh(effectiveConfig, {
     prompt,
     goalFlags: resolved.goalFlags,
     runId: `${resolved.name}-${Date.now()}`,
     maxMs: Math.round(minutes * 60_000),
+    mode: isOfflinePlatform ? 'offline-platform' : 'lab',
+    arm,
     allowDirtyLedger: args.includes('--allow-dirty-ledger'),
+    ...(setupWorkspace ? { setupWorkspace } : {}),
   });
   console.log(JSON.stringify(summary, null, 2));
 }

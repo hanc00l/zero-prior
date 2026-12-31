@@ -23,6 +23,24 @@ target:
       uniqueCode: "pentest-vulhub-lab-04"
       entryUrl: "http://192.168.52.102:10005"
       networkAllow: ["192.168.52.102:10005", "192.168.52.102:10004"]
+    lab-02:
+      goalFlags: 1
+      uniqueCode: "pentest-vulhub-lab-02"
+      mode: "offline-platform"
+      attachment: "wireshark-1.zip"
+      attachmentSha256: "c92673360f67cd1e626943c704c348b0c16e28e20826451e0165bbf1ef17def1"
+      inputPath: "input/data1.bin"
+      briefKind: "pcap-password"
+      networkAllow: []
+    lab-03:
+      goalFlags: 1
+      uniqueCode: "pentest-vulhub-lab-03"
+      mode: "offline-platform"
+      attachment: "reverse-1.rar"
+      attachmentSha256: "85e412e2ab489d3b7a36d516369176872817495a8ee7aaa53b4a71f94f62c858"
+      inputPath: "input/data2.bin"
+      briefKind: "reverse-input"
+      networkAllow: []
 
 knowledge:
   path: "/opt/kb/kb-resource-dist"

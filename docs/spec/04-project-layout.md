@@ -40,12 +40,12 @@
 ├── scripts/                  # check-docs.ts、check-secrets.ts（质量门）
 ├── src/
 │   ├── cli/                  # phase0.ts（pvlbench CLI）、stage06.ts（离线任务 O1–O4）
-│   ├── contract/             # cases.ts（case 解析 + Brief v1）；gateway/run-config 待续
-│   ├── metrics/              # derive.ts（run-metrics 只读派生）
-│   ├── oracle/               # natural-law.ts、submit-gateway.ts（门卫/回执）
+│   ├── contract/             # cases.ts（case 解析 + Brief v1 + H4 三臂/离线 Brief）、run-config.ts、gateway-url.ts
+│   ├── metrics/              # derive.ts（指标派生；含提交/首次提交时序）
+│   ├── oracle/               # natural-law.ts、submit-gateway.ts（门卫/回执；平台题 answer 路由）
 │   ├── supervisor/           # entry.ts（容器内 SDK Supervisor，驱动受管 DSH runtime）
 │   ├── targets/              # local-lab*.ts、local-lab-round.ts
-│   └── world/                # container.ts、kb-mounts.ts、config.ts
+│   └── world/                # container.ts（含 offline-platform 生命周期）、kb-mounts.ts、config.ts
 ├── tests/                    # unit/ 单测 + integration/ 探针 + oracle/ 上岗夹具
 └── runs/                     # 每轮运行产物（gitignored）
 ```
@@ -86,6 +86,7 @@
 - 本地测试环境接入（2026-12-31）：远端 pvlbench 升级为四题（01–04）；`src/targets/local-lab.ts` 对齐题单/附件/启停/提交/健康检查与账本清洁检查，CLI 新增 `health/challenges/attachments/attachment/start/close/submit --challenge`；用法与安全纪律见 [references/local-test-env.md](../references/local-test-env.md)。
 - P2-M1.0 技术验证（2026-12-31）：A 路线 SDK JSON-RPC 运行时探针通过（1 次模型请求、0 额外模型步、无 LlmProxy）；自然法则 Oracle 容器夹具 2 阳性 + 4 阴性通过；见 [reports/p2-m1-readiness-validation.md](../reports/p2-m1-readiness-validation.md)。
 - 真实靶场运维与 O3 重跑（2026-12-31，用户补充）：用户提供运维入口（`ssh ubuntu@192.168.52.102` 公钥免密；`/home/ubuntu/pentest-vulhub-lab`）并授权 host 侧按需运维（见 [local-test-env.md](../references/local-test-env.md) §9、[target-ops-log.md](../records/target-ops-log.md)）；O3 真机重跑通过（见 [reports/p2-m2-o3-rerun.md](../reports/p2-m2-o3-rerun.md)）；P2-M2 方案草案（真实靶场版、不自建题池，待批准）见 [05-p2-m2-research-plan.md](05-p2-m2-research-plan.md)。
+- P2-M2 M2a 准备（2026-12-31，用户“go on”）：**H4 三臂**（`--arm A|B|B+`；修正现行 Brief v1 已含规则事实的事实）、`lab-02/03` 离线平台 case（附件下载/账本/close/answer 路由）、提交/时序指标扩展；39 测试通过；**未跑 Agent 实验**；见 [reports/p2-m2-m2a-prep.md](../reports/p2-m2-m2a-prep.md)。
 - 目录/配置收敛与 hosted 打包准备（2026-12-31，用户确认继续）：`src/host/` 拆分迁入 `src/world|metrics|oracle|targets` 并删除、单测归入 `tests/unit/`、`empty/` 删除改 `--tmpfs` 掩码；配置拆为 `configs/targets/local-lab.json` + `configs/runs/local-lab-default.json`（`src/world/config.ts` + `src/contract/run-config.ts`）；新增 gateway 改写纯函数、Supervisor `ZP_RUN_MODE=hosted` 接线与 `docker/hosted/` 脚手架（镜像未构建，待 P2-M4）；见 [reports/p2-m2-convergence-hosted-prep.md](../reports/p2-m2-convergence-hosted-prep.md)。
 - P2-M1 实施进度（2026-12-31）：**M1a**（`@deepseek-ai/dsh-sdk-client`、`typescript`/`@types/node`、`tsconfig.json` strict、`typecheck`、lockfile）与 **M1b**（`src/supervisor/entry.ts`、`src/contract/cases.ts`；删除 `src/host/llm-proxy.ts` 与 `agent-runner.ts`；容器内 SDK Supervisor + 模型端点 `IP:port` 白名单）完成；**lab-01（3 flags）+ lab-04（1 flag）验收通过**（见 [reports/p2-m1-acceptance-results.md](../reports/p2-m1-acceptance-results.md)）。**M1c**（`src/oracle/natural-law.ts` 接入 stage06 O3、删除 `pwn-verifier.ts`；夹具 2 阳性 + 4 阴性）与 **M1d**（`run-metrics` 时间窗/parseErrors/metricsValid 硬化 + 7 单测；`scripts/check-docs|check-secrets` 质量门 + 3 单测）完成；O3 真实题目未端到端重跑；见 [reports/p2-m1-oracle-metrics-results.md](../reports/p2-m1-oracle-metrics-results.md)。P2-M1 于 2026-12-31 总收口并快进合并到发布分支 `v0.1.0`（收口与发布记录见 [reports/p2-m1-closure.md](../reports/p2-m1-closure.md)）。
 - Git 初始化与发布规范（2026-12-31）：建立本地仓库与 `v0.1.0` / `v0.1.0-test` 分支（当前 `v0.1.0-test`），加入 MIT `LICENSE`、完善 `.gitignore`、补充 `configs/*-example.yaml` 样例；分支策略见 [AGENTS.md](../../AGENTS.md) §6 与 [configs/README.md](../../configs/README.md)。
@@ -252,6 +253,6 @@
 
 ## 7. 待用户拍板
 
-1. P2-M1 已于 2026-12-31 按精简验收口径收口并合并到 `v0.1.0`；O3 真机重跑已通过；目录/配置收敛与 hosted 打包准备（脚手架）已完成（见 [reports/p2-m2-convergence-hosted-prep.md](../reports/p2-m2-convergence-hosted-prep.md)）；P2-M2 方案草案（真实靶场版，待批准）见 [05-p2-m2-research-plan.md](05-p2-m2-research-plan.md)；hosted 镜像构建/平台对接留待 P2-M4。
+1. P2-M1 已于 2026-12-31 按精简验收口径收口并合并到 `v0.1.0`；O3 真机重跑已通过；目录/配置收敛与 hosted 打包准备（脚手架）已完成（见 [reports/p2-m2-convergence-hosted-prep.md](../reports/p2-m2-convergence-hosted-prep.md)）；P2-M2 方案草案（真实靶场版）见 [05-p2-m2-research-plan.md](05-p2-m2-research-plan.md)，**M2a 已实现待实验批准**（见 [reports/p2-m2-m2a-prep.md](../reports/p2-m2-m2a-prep.md)）；hosted 镜像构建/平台对接留待 P2-M4。
 2. `git init`、`tsconfig.json`（strict）、依赖/锁文件、`scripts/check-docs.ts` / `check-secrets.ts` 均已完成；本地靶场运维按用户 2026-12-31 授权执行并记 [target-ops-log.md](../records/target-ops-log.md)。
 3. `empty/` 已删除（改用只读 tmpfs 掩码）；平台附件接口已接入；`tasks/` 自建题池按用户 2026-12-31 补充暂缓（P2-M2 改真实靶场）；`configs/runs/` 已落地默认 RunConfig，P2-M2 批次 RunConfig 待方案批准后加入；本地副本替换排期待定。

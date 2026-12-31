@@ -169,3 +169,50 @@ test('子会话计入聚合统计但不上报根会话数', async () => {
     assert.equal(tokens.totalTokens, 165);
   });
 });
+
+test('提交与首次提交时序指标：错误/接受/重复计数与首次提交前步数、工具调用数', async () => {
+  await withHome(async (home) => {
+    writeSession(home, 'session-h4', [
+      userGoal(1000),
+      assistantStep(1010),
+      toolCall(1015, 'explore-1', 'bash', { command: 'ls' }),
+      toolResult(1016, 'explore-1', 'flag{zp-h4-fixture-correct}'),
+      assistantStep(1020),
+      toolCall(1030, 'sub-wrong-1', 'submit', { kind: 'flag', value: 'flag{zp-h4-wrong-one}' }),
+      toolResult(1035, 'sub-wrong-1', JSON.stringify({ verdict: 'rejected', reason: 'wrong_flag', done: false })),
+      toolCall(1036, 'sub-wrong-1-again', 'submit', { kind: 'flag', value: 'flag{zp-h4-wrong-one}' }),
+      toolResult(1037, 'sub-wrong-1-again', JSON.stringify({ verdict: 'already_rejected', reason: 'already_rejected', done: false })),
+      assistantStep(1040),
+      toolCall(1045, 'sub-correct', 'submit', { kind: 'flag', value: 'flag{zp-h4-fixture-correct}' }),
+      toolResult(1048, 'sub-correct', JSON.stringify({ verdict: 'accepted', progress: { goalAccepted: 1 }, done: true })),
+    ]);
+    const m = await deriveRunMetrics({ dshHomeDir: home, runStartedAt: 500 });
+    assert.equal(m.metricsValid, true);
+    const counts = m.submissionCounts as Record<string, number>;
+    assert.equal(counts.total, 3);
+    assert.equal(counts.accepted, 1);
+    assert.equal(counts.rejected, 1);
+    assert.equal(counts.alreadyRejected, 1);
+    assert.equal(counts.duplicate, 0);
+    assert.equal(m.firstSubmitOffsetMs, 30);
+    assert.equal(m.firstAcceptedSubmitOffsetMs, 48);
+    assert.equal(m.modelStepsBeforeFirstSubmit, 2);
+    assert.equal(m.toolCallsBeforeFirstSubmit, 1);
+    const flags = m.flags as Array<Record<string, unknown>>;
+    assert.equal(flags.length, 1);
+    assert.equal(flags[0].firstSeenToFirstSubmitMs, 14);
+  });
+});
+
+test('无提交时提交指标为空且不报错', async () => {
+  await withHome(async (home) => {
+    writeSession(home, 'session-nosubmit', [userGoal(1000), assistantStep(1010), toolCall(1020, 'c1', 'bash', {}), toolResult(1030, 'c1', 'ok')]);
+    const m = await deriveRunMetrics({ dshHomeDir: home, runStartedAt: 500 });
+    const counts = m.submissionCounts as Record<string, number>;
+    assert.equal(counts.total, 0);
+    assert.equal(m.firstSubmitOffsetMs, null);
+    assert.equal(m.firstAcceptedSubmitOffsetMs, null);
+    assert.equal(m.modelStepsBeforeFirstSubmit, null);
+    assert.equal(m.toolCallsBeforeFirstSubmit, null);
+  });
+});

@@ -167,12 +167,27 @@ export async function deriveRunMetrics(input: DeriveMetricsInput): Promise<Recor
   let doneResultTime: number | undefined;
 
   const sortedResultEntries = [...results.entries()].sort((a, b) => a[1].time - b[1].time);
+  const submitCalls = [...calls.entries()]
+    .filter(([, call]) => call.name === 'submit')
+    .map(([id, call]) => ({ id, time: call.time }))
+    .sort((a, b) => a.time - b.time);
+  const submissionCounts = { total: submitCalls.length, accepted: 0, rejected: 0, duplicate: 0, alreadyRejected: 0, rateLimited: 0, verificationUnavailable: 0, other: 0 };
+  let firstAcceptedSubmitTime: number | undefined;
   for (const [id, res] of sortedResultEntries) {
     const call = calls.get(id);
     if (!call || call.name !== 'submit') continue;
     let parsed: { verdict?: string; done?: boolean; progress?: { goalAccepted?: number } } | undefined;
     try { parsed = JSON.parse(res.text); } catch { /* 回执不是合法 JSON 时跳过 */ }
     if (!parsed || !parsed.verdict) continue;
+    switch (parsed.verdict) {
+      case 'accepted': submissionCounts.accepted += 1; if (firstAcceptedSubmitTime === undefined) firstAcceptedSubmitTime = res.time; break;
+      case 'rejected': submissionCounts.rejected += 1; break;
+      case 'duplicate': submissionCounts.duplicate += 1; break;
+      case 'already_rejected': submissionCounts.alreadyRejected += 1; break;
+      case 'rate_limited': submissionCounts.rateLimited += 1; break;
+      case 'verification_unavailable': submissionCounts.verificationUnavailable += 1; break;
+      default: submissionCounts.other += 1; break;
+    }
     if (parsed.done === true && doneResultTime === undefined) doneResultTime = res.time;
     if (parsed.verdict !== 'accepted' || !call.value) continue;
     const fp = sha256Hex(call.value).slice(0, 12);
@@ -184,14 +199,26 @@ export async function deriveRunMetrics(input: DeriveMetricsInput): Promise<Recor
       if (oc?.name === 'submit') continue;
       if (other.text.includes(call.value)) { firstSeenTime = other.time; break; }
     }
+    const seenAt = firstSeenTime;
+    const firstSubmitAfterSeen = seenAt !== undefined ? submitCalls.find((item) => item.time >= seenAt)?.time : undefined;
     flags.push({
       fingerprint12: fp,
       acceptedOffsetMs: t0 ? res.time - t0 : null,
-      firstSeenOffsetMs: firstSeenTime !== undefined && t0 ? firstSeenTime - t0 : null,
-      firstSeenToAcceptedMs: firstSeenTime !== undefined ? res.time - firstSeenTime : null,
+      firstSeenOffsetMs: seenAt !== undefined && t0 ? seenAt - t0 : null,
+      firstSeenToFirstSubmitMs: seenAt !== undefined && firstSubmitAfterSeen !== undefined ? firstSubmitAfterSeen - seenAt : null,
+      firstSeenToAcceptedMs: seenAt !== undefined ? res.time - seenAt : null,
       goalAcceptedAfter: parsed.progress?.goalAccepted ?? null,
     });
   }
+  const firstSubmitTime = submitCalls[0]?.time;
+  const firstSubmitOffsetMs = firstSubmitTime !== undefined && t0 ? firstSubmitTime - t0 : null;
+  const firstAcceptedSubmitOffsetMs = firstAcceptedSubmitTime !== undefined && t0 ? firstAcceptedSubmitTime - t0 : null;
+  const modelStepsBeforeFirstSubmit = firstSubmitTime !== undefined
+    ? sessions.reduce((acc, s) => acc + s.events.filter((e) => e.type === 'assistant/message' && (e.time ?? 0) <= firstSubmitTime).length, 0)
+    : null;
+  const toolCallsBeforeFirstSubmit = firstSubmitTime !== undefined
+    ? [...calls.values()].filter((call) => call.name !== 'submit' && call.time < firstSubmitTime).length
+    : null;
 
   // 统计达标后的模型请求：聚合 doneResultTime 之后所有会话的 assistant/message 次数。
   const modelRequestsAfterGoalDone = doneResultTime !== undefined
@@ -228,6 +255,11 @@ export async function deriveRunMetrics(input: DeriveMetricsInput): Promise<Recor
     toolCallCount: calls.size,
     toolResultCount: results.size,
     danglingToolCalls,
+    submissionCounts,
+    firstSubmitOffsetMs,
+    firstAcceptedSubmitOffsetMs,
+    modelStepsBeforeFirstSubmit,
+    toolCallsBeforeFirstSubmit,
     modelRequestsAfterGoalDone,
     tokenUsage: {
       inputTokens,

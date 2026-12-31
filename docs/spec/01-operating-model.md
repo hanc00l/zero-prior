@@ -121,7 +121,8 @@
   - `modelSteps`、`toolCounts`、`toolCallCount`/`toolResultCount`、`danglingToolCalls`、`modelRequestsAfterGoalDone`；
   - 子代理观测：`sessionFileCount` / 有效会话数 / `childSessionCount` / `subagent` 调用次数；
   - `tokenUsage`（严格只取 `data.usage` 单次求和，禁止重复累加 stream 内副本；区分 input / cacheRead / output 与 cacheHitRate）；
-  - `flags` 首见→accepted 滞后（只记录 sha256 前 12 位指纹，不存明文 flag/口令）。
+  - `flags` 首见→accepted 滞后（只记录 sha256 前 12 位指纹，不存明文 flag/口令）；
+  - P2-M2 研究扩展指标：`submissionCounts`（total/accepted/rejected/duplicate/alreadyRejected/rateLimited/verificationUnavailable/other）、`firstSubmitOffsetMs`、`firstAcceptedSubmitOffsetMs`、`modelStepsBeforeFirstSubmit`、`toolCallsBeforeFirstSubmit`，以及每个 accepted flag 的 `firstSeenToFirstSubmitMs`（候选首见→其后首次提交的代理时延）；均从 session 日志只读派生、不改变硬门。
 - **反假指标硬门（metricsValid）**：只有满足“解析出运行自身的 session、解析出根 goal 消息、`toolCallCount > 0`、无未处理的解压/解析异常”时 `metricsValid` 才允许为 true；所有异常写入 `parseErrors`，禁止空 `catch{}` 吞错。多会话聚合必须只统计**本轮启动之后创建或属于本轮 cwd 的会话**（防止把 DSH_HOME 模板残留会话算入）——此过滤逻辑列入 P2-M1 代码硬化项。
 
 ---

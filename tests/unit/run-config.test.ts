@@ -59,6 +59,8 @@ test('仓库实际配置可被 loadLocalLabConfig 加载并含 lab-01/lab-04 与
   assert.equal(cfg.target.baseUrl, 'http://192.168.52.102:8888');
   assert.equal(cfg.target.cases?.['lab-01']?.goalFlags, 3);
   assert.equal(cfg.target.cases?.['lab-04']?.goalFlags, 1);
+  assert.equal(cfg.target.cases?.['lab-02']?.mode, 'offline-platform');
+  assert.equal(cfg.target.cases?.['lab-03']?.attachment, 'reverse-1.rar');
   assert.equal(cfg.model?.provider, 'deepseek-official');
   assert.equal(cfg.model?.model, 'deepseek-flash');
   assert.equal(cfg.model?.reasoningEffort, 'high');

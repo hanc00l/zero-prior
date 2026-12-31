@@ -20,6 +20,11 @@ export interface NonFlagEvalResult {
   reason?: string;
 }
 
+/** 平台题（有 target、无自研 evaluate）的答案提交也应走平台原生 Oracle；其余非 flag 走 evaluate。 */
+export function submitKindRoutesToPlatform(kind: string, hasTarget: boolean, hasEvaluate: boolean): boolean {
+  return kind === 'flag' || (kind === 'answer' && hasTarget && !hasEvaluate);
+}
+
 export interface SubmitServerOptions {
   target?: LocalLabTarget;
   goalFlags: number;
@@ -284,7 +289,8 @@ export class SubmitServer {
       const kind = typeof payload.kind === 'string' ? payload.kind : '';
       const value = typeof payload.value === 'string' ? payload.value : '';
       const pathArg = typeof payload.path === 'string' && payload.path.trim() ? payload.path : undefined;
-      const reply = kind === 'flag'
+      const routesToPlatform = submitKindRoutesToPlatform(kind, Boolean(this.options.target), Boolean(this.options.evaluate));
+      const reply = routesToPlatform
         ? await this.evaluateFlag(value)
         : await this.evaluateNonFlag(kind, value, pathArg);
       sendJson(response, 200, reply);

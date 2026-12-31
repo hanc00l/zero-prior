@@ -9,6 +9,7 @@ import { SubmitServer, type NonFlagEvalInput, type NonFlagEvalResult } from '../
 import { runTargetRound } from '../targets/local-lab-round.ts';
 import { deriveRunMetrics, sha256Hex } from '../metrics/derive.ts';
 import { buildKbMountArgs } from './kb-mounts.ts';
+import type { RuleFactArm } from '../contract/cases.ts';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 const NET_NAME = 'zp-agent-net';
@@ -31,8 +32,10 @@ export interface ContainerDshRunOptions {
   runId?: string;
   maxMs?: number;
   modelApiKey?: string;
-  mode?: 'lab' | 'offline';
+  mode?: 'lab' | 'offline' | 'offline-platform';
   delegation?: 'off' | 'tool-only';
+  /** H4 Brief 臂（A/B/B+）；记录到 manifest，便于离线分组分析。 */
+  arm?: RuleFactArm;
   /** 允许在平台账本已有已接受记录时继续（默认 false：脏账本会导致假早停）。 */
   allowDirtyLedger?: boolean;
   setupWorkspace?: (workspace: string) => Promise<void>;
@@ -197,6 +200,8 @@ export async function runContainerDsh(config: Phase0Config, options: ContainerDs
   let submitInfoToken = '';
 
   const isOffline = options.mode === 'offline';
+  const isOfflinePlatform = options.mode === 'offline-platform';
+  const noTargetNetwork = isOffline || isOfflinePlatform;
   const delegation = options.delegation ?? config.delegation ?? 'off';
   const finalize = async (): Promise<Record<string, unknown>> => {
     const metrics = await deriveRunMetrics({
@@ -226,6 +231,7 @@ export async function runContainerDsh(config: Phase0Config, options: ContainerDs
         priorAuditModelConfig: (priorAudit as Record<string, unknown>).modelConfig ?? null,
       },
       delegation,
+      experiment: { arm: options.arm ?? null },
       ledger: { initialCorrectFlagCount, allowDirtyLedger: options.allowDirtyLedger === true },
       patchSha256: patchHash,
       image: IMAGE,
@@ -290,7 +296,7 @@ export async function runContainerDsh(config: Phase0Config, options: ContainerDs
     });
     const subInfo = await submitServer.start();
     submitInfoToken = subInfo.token;
-    const targetEndpoints = isOffline ? [] : targetAllowEndpoints(config);
+    const targetEndpoints = noTargetNetwork ? [] : targetAllowEndpoints(config);
     const modelEndpoints = modelEndpoint.addresses.map((address) => `${address}:${modelEndpoint!.port}`);
     allowedEndpoints = [...targetEndpoints, ...modelEndpoints, `${NET_GATEWAY}:${SUBMIT_PORT}`];
     setupFirewall([...targetEndpoints, ...modelEndpoints]);
@@ -363,6 +369,28 @@ export async function runContainerDsh(config: Phase0Config, options: ContainerDs
   try {
     if (isOffline) {
       await runBody();
+      roundDoneAt = Date.now();
+    } else if (isOfflinePlatform) {
+      // 离线平台题（lab-02/03）：close → start（开附件窗口）→ 账本核对 → 下载附件并运行 → close。
+      await target.close();
+      let primaryError: unknown;
+      try {
+        const started = await target.start();
+        flagCount = started.flagCount;
+        const challenge = await target.getChallenge(config.target.uniqueCode);
+        initialCorrectFlagCount = challenge.correctFlagCount;
+        assertCleanLedger(challenge, options.allowDirtyLedger === true);
+        await runBody();
+      } catch (error) {
+        primaryError = error;
+        throw error;
+      } finally {
+        try {
+          await target.close();
+        } catch (closeError) {
+          if (primaryError === undefined) throw closeError;
+        }
+      }
       roundDoneAt = Date.now();
     } else {
       await runTargetRound(target, async (started) => {

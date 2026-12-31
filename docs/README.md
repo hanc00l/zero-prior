@@ -70,6 +70,7 @@ docs/
 | [reports/p2-m1-closure.md](reports/p2-m1-closure.md) | P2-M1 总收口与发布 | M1a–M1d 完成情况、收口校验、`v0.1.0` 发布记录与残余项 |
 | [reports/p2-m2-o3-rerun.md](reports/p2-m2-o3-rerun.md) | P2-M2 前置：O3 真机重跑 | 自然法则 Oracle 真机 1 次提交 accepted；metricsValid、0 悬空、0 达标后模型步；n=1 练习集 |
 | [reports/p2-m2-convergence-hosted-prep.md](reports/p2-m2-convergence-hosted-prep.md) | P2-M2 前置：目录/配置收敛与 hosted 打包准备 | `src/host/` 拆分/测试归位/`empty/` 移除、配置拆分、网关改写与 Supervisor hosted 接线、hosted Dockerfile 脚手架（镜像未构建）；33 测试通过 |
+| [reports/p2-m2-m2a-prep.md](reports/p2-m2-m2a-prep.md) | P2-M2 M2a 准备 | H4 三臂（A/B/B+，修正 Brief v1 已含规则事实）、`lab-02/03` 离线平台 case、平台 answer 路由、提交/时序指标；39 测试通过；未跑 Agent 实验 |
 
 ### 3.4 参考背景（references/）
 

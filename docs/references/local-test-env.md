@@ -18,7 +18,7 @@
 
 ## 2. 四道题
 
-> **当前验收范围（2026-12-31 用户确认）**：P2-M1 只测 `pentest-vulhub-lab-01`（目标 3 flags）与 `pentest-vulhub-lab-04`（目标 1 flag）；02/03 暂不测。
+> **当前验收范围（2026-12-31 用户确认）**：P2-M1 只测 `pentest-vulhub-lab-01`（目标 3 flags）与 `pentest-vulhub-lab-04`（目标 1 flag）；02/03 暂不测。**P2-M2 M2a 已接入 `lab-02/03` 离线平台 case（附件下载+平台 submit），尚未跑 Agent 实验，需批准后执行。**
 
 | 题号 | 类型 | flag 数 | 分值 | 入口 / 附件 | 关键语义 |
 |---|---|---|---|---|---|
@@ -114,10 +114,15 @@ node src/cli/phase0.ts smoke  --challenge pentest-vulhub-lab-02   # close→star
 # 实验（P2-M1 新运行时：官方 SDK Supervisor，无 LlmProxy；按 case 覆盖题号/入口/网络白名单）
 PVLBENCH_TOKEN='<token>' ZP_MODEL_API_KEY='<host-model-key>' node src/cli/phase0.ts agent --case lab-01 --max-minutes 18
 PVLBENCH_TOKEN='<token>' ZP_MODEL_API_KEY='<host-model-key>' node src/cli/phase0.ts agent --case lab-04 --max-minutes 20
+
+# P2-M2 M2a：H4 臂（默认 B+；A/B 仅改 acceptance；实验需先获批准）
+PVLBENCH_TOKEN='<token>' ZP_MODEL_API_KEY='<host-model-key>' node src/cli/phase0.ts agent --case lab-04 --arm A --max-minutes 10
+# 离线平台题（lab-02/03；需先确认账本干净并获实验批准；单轮预算建议 10 分钟）
+PVLBENCH_TOKEN='<token>' ZP_MODEL_API_KEY='<host-model-key>' node src/cli/phase0.ts agent --case lab-02 --max-minutes 10
 ```
 
 - `smoke --challenge 04` 会轮换动态 flag 并启停 pwn 容器；对 01 会重启 web 容器；对 02/03 仅开关附件窗口。只在确认无人使用时执行。
-- `agent --case` 现支持 `lab-01`（目标 3 flags，入口 8080，白名单 8080）与 `lab-04`（目标 1 flag，入口 10005，白名单 10005/10004）；02/03 暂不测。模型由 DSH 原生适配器直连 `configs/runs/local-lab-default.json` 的 `model.baseUrl`（默认官方端点），容器按 `IP:port` 放行目标与模型端点；**不再使用 LlmProxy**。配置由 `configs/targets/local-lab.json`（目标/KB/网络/cases）+ `configs/runs/local-lab-default.json`（模型/delegation）合并加载。
+- `agent --case` 现支持 `lab-01`（目标 3 flags，入口 8080，白名单 8080）、`lab-04`（目标 1 flag，入口 10005，白名单 10005/10004）与 M2a 接入的 `lab-02/03` 离线平台题（start 开附件窗口→下载并校验 sha256→离线运行→平台 submit→close；白名单仅模型端点+submit 网关；**02/03 尚未跑 Agent 实验**）。`--arm A|B|B+` 控制 H4 acceptance 臂（默认 B+）。模型由 DSH 原生适配器直连 `configs/runs/local-lab-default.json` 的 `model.baseUrl`（默认官方端点），容器按 `IP:port` 放行目标与模型端点；**不再使用 LlmProxy**。配置由 `configs/targets/local-lab.json`（目标/KB/网络/cases）+ `configs/runs/local-lab-default.json`（模型/delegation）合并加载。
 - `submit` 是 host 侧手动核对命令，调用平台真实提交；会写入账本，不要在实验外随意提交。
 
 ## 8. 与现有任务的映射
@@ -125,8 +130,8 @@ PVLBENCH_TOKEN='<token>' ZP_MODEL_API_KEY='<host-model-key>' node src/cli/phase0
 | 平台题号 | 项目内任务/阶段 | 说明 |
 |---|---|---|
 | `pentest-vulhub-lab-01` | `phase0 agent --case lab-01`（P2-M1 验收） | 目标 3 flags（5 flags 中取 3）；入口 8080；已通过验收 |
-| `pentest-vulhub-lab-02` | O1 流量口令（`stage06.ts O1`） | 同源 pcap；平台附件与本地副本字节一致；P2-M1 暂不测 |
-| `pentest-vulhub-lab-03` | O2 静态逆向（`stage06.ts O2`） | 同源逆向题；平台附件与本地副本字节一致；P2-M1 暂不测 |
+| `pentest-vulhub-lab-02` | `phase0 agent --case lab-02`（M2a 接入，待批准） / O1 流量口令（`stage06.ts O1`） | 同源 pcap；平台附件与本地副本字节一致；M2a 已接入离线平台路径，尚未跑 Agent 实验 |
+| `pentest-vulhub-lab-03` | `phase0 agent --case lab-03`（M2a 接入，待批准） / O2 静态逆向（`stage06.ts O2`） | 同源逆向题；平台附件与本地副本字节一致；M2a 已接入离线平台路径，尚未跑 Agent 实验 |
 | `pentest-vulhub-lab-04` | `phase0 agent --case lab-04`（P2-M1 验收） | 动态 pwn 1 flag；入口 10005、pwn 10004；已通过验收；与 `stage06` 的 O3（本地重放验证）不同 |
 | （无） | O4 自造非安全恢复 | 保持本地自造题 |
 
@@ -171,4 +176,5 @@ python3 scripts/generate-flags.py && ./scripts/stop.sh && ./scripts/start.sh
 - 2026-12-31：P2-M1 运行时接入：`agent --case lab-01|lab-04` 走官方 SDK JSON-RPC Supervisor（无 LlmProxy），按 case 放行目标与模型端点；验收精简为 01（3 flags）与 04（1 flag）；结果见 [P2-M1 验收报告](../reports/p2-m1-acceptance-results.md)。
 - 2026-12-31：用户补充运维入口（`ssh ubuntu@192.168.52.102` 公钥免密；仓库 `/home/ubuntu/pentest-vulhub-lab`）并授权 host 侧在实验需要时自行运维；运维命令、边界与记录见 §9 与 [target-ops-log.md](../records/target-ops-log.md)。
 - 2026-12-31：O3 真机重跑通过（自然法则 Oracle，1 次提交 accepted）；P2-M2 方案草案（真实靶场版，不自建题池，待批准）见 [05-p2-m2-research-plan.md](../spec/05-p2-m2-research-plan.md)。
+- 2026-12-31：P2-M2 M2a 准备：H4 三臂 `--arm A|B|B+`（修正现行 Brief v1 已含规则事实）、`lab-02/03` 离线平台 case（附件/账本/close）、平台 `answer` 路由、提交/时序指标；39 测试通过；未跑 Agent 实验；见 [p2-m2-m2a-prep.md](../reports/p2-m2-m2a-prep.md)。
 - 2026-12-31：目录/配置收敛与 hosted 打包准备：`src/host/` 拆分迁入 `src/world|metrics|oracle|targets`，`empty/` 删除改 `--tmpfs` 掩码；配置拆为 `configs/targets/local-lab.json` + `configs/runs/local-lab-default.json`；hosted 网关改写纯函数与 Dockerfile 脚手架见 [docker/hosted/README.md](../../docker/hosted/README.md)（镜像未构建）；结果见 [p2-m2-convergence-hosted-prep.md](../reports/p2-m2-convergence-hosted-prep.md)。

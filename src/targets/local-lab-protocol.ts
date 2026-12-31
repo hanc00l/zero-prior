@@ -9,6 +9,11 @@ export interface Phase0Config {
       uniqueCode?: string;
       entryUrl?: string;
       networkAllow?: string[];
+      mode?: 'online' | 'offline-platform';
+      attachment?: string;
+      attachmentSha256?: string;
+      inputPath?: string;
+      briefKind?: 'pcap-password' | 'reverse-input';
     }>;
   };
   model?: { provider?: string; model?: string; reasoningEffort?: string; baseUrl?: string };

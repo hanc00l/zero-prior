@@ -13,7 +13,7 @@
 ## 1. 项目定位与当前阶段
 
 - Zero-Prior：**零方法先验，零虚假反馈**（Zero method prior. Zero false feedback.）。人给意图、价值、约束与通往现实的桥；Agent 拥有中间的一切；Trace 与外部真值让自由保持诚实。
-- **当前阶段：P2-M1 已收口并合并到 `v0.1.0`；O3 真机重跑已通过；P2-M2 方案草案（真实靶场版，待批准）已起草；目录/配置收敛与 hosted 打包准备（脚手架）已推进**。用户 2026-12-31 补充：P2-M2 **使用真实靶场、不自建题池**，并授权 host 侧按需运维本地靶场（见 [local-test-env.md](docs/references/local-test-env.md) §9、[target-ops-log.md](docs/records/target-ops-log.md)）。P2-M2 方案见 [docs/spec/05-p2-m2-research-plan.md](docs/spec/05-p2-m2-research-plan.md)；收敛/打包结果见 [docs/reports/p2-m2-convergence-hosted-prep.md](docs/reports/p2-m2-convergence-hosted-prep.md)（hosted 镜像未构建，P2-M4 验证）；后续里程碑仍按 Spec Gate 等待用户明确批准。
+- **当前阶段：P2-M1 已收口并合并到 `v0.1.0`；O3 真机重跑已通过；P2-M2 方案草案（真实靶场版，待批准）已起草；目录/配置收敛与 hosted 打包准备（脚手架）已推进；M2a 准备（H4 三臂/lab-02/03 离线平台 case/提交指标）已实现，未跑 Agent 实验**。用户 2026-12-31 补充：P2-M2 **使用真实靶场、不自建题池**，并授权 host 侧按需运维本地靶场（见 [local-test-env.md](docs/references/local-test-env.md) §9、[target-ops-log.md](docs/records/target-ops-log.md)）。P2-M2 方案见 [docs/spec/05-p2-m2-research-plan.md](docs/spec/05-p2-m2-research-plan.md)；收敛/打包结果见 [docs/reports/p2-m2-convergence-hosted-prep.md](docs/reports/p2-m2-convergence-hosted-prep.md)（hosted 镜像未构建，P2-M4 验证）；后续里程碑仍按 Spec Gate 等待用户明确批准。
 - 未获用户明确批准的范围，**禁止**新增/修改运行代码、启动或操作靶场、运行新 Agent 实验、向远端发送 start/close/kill；用户说“继续”默认指继续细化方案，不构成执行授权。实现完成后停下汇报，待批准再进入下一里程碑。
 
 ## 2. 先读什么（按顺序）
@@ -66,7 +66,7 @@
 
 ```bash
 wc -l AGENTS.md      # 必须 ≤ 200
-npm test             # node --test tests/（当前 33 个单测：KB 3 + pvlbench 7 + case/Brief 3 + metrics 7 + quality gates 3 + run-config 5 + gateway 5）
+npm test             # node --test tests/（当前 39 个单测：KB 3 + pvlbench 7 + case/Brief 6 + metrics 9 + quality gates 3 + run-config 5 + gateway 5 + submit 路由 1）
 npm run typecheck    # tsc --noEmit（strict）
 npm run check        # typecheck + test + 文档链接 + 密钥/GT 明文扫描
 npm run oracle:gate  # 自然法则 Oracle 上岗夹具（2 阳性 + 4 阴性）
