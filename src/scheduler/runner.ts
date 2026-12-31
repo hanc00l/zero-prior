@@ -22,9 +22,12 @@ interface LedgerTrack {
 function sanitizeConfigForDisk(config: TsecRunConfig): Record<string, unknown> {
   return {
     runId: config.runId, runMode: config.runMode, slots: config.slots,
-    perTaskMinutes: config.perTaskMinutes, maxAttempts: config.maxAttempts,
+    perTaskMinutes: config.perTaskMinutes,
+    multiFlagBudgetMultiplier: config.multiFlagBudgetMultiplier ?? TSEC_POLICY_DEFAULTS.multiFlagBudgetMultiplier,
+    maxAttempts: config.maxAttempts,
     windowMinutes: config.windowMinutes, closeReserveMinutes: config.closeReserveMinutes,
     readyTimeoutSec: config.readyTimeoutSec, only: config.only, exclude: config.exclude,
+    localImage: config.localImage ?? null,
     rejectDedupe: config.rejectDedupe, submitRetryBudgetMs: config.submitRetryBudgetMs,
     capabilities: { bridge: false, recall: config.capabilities.recall, fsPrimitives: config.capabilities.fsPrimitives },
     model: config.model, memoryPool: null, kb: { mounted: false },
@@ -70,7 +73,8 @@ export async function runTsecBenchmark(config: TsecRunConfig, deps: SchedulerDep
     }
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
-    const summary = buildSummary(config, startedMs, now(), 'auth_fail_closed', [], [], {}, msg);
+    // 非 401/403 的题单失败（网络/5xx/超时）是平台不可达，不是凭据失效；如实分类避免运维误判。
+    const summary = buildSummary(config, startedMs, now(), 'platform_unreachable', [], [], {}, 'listChallenges_failed: ' + msg);
     await writeFile(path.join(config.runRootDir, 'summary.json'), JSON.stringify(summary, null, 2) + '\n', { mode: 0o600 });
     return summary;
   }

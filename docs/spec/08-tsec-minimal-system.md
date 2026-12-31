@@ -1,7 +1,7 @@
 # tsec 最小系统（MVP）理念与框架设计：面向 local 开卷与 hosted 闭卷拿高分
 
 > 日期：2026-12-31  
-> 状态：**V1（纯离线单测）与 V2（本地全链路仿真）已按用户批准实施并全部验证通过（2026-12-31）**；契约 v1.2 可选增量与路线图 P2-M4 状态已按批准同步（见 [01](01-operating-model.md) §6.4 与 [03](03-roadmap.md)）。实施与验证详见 [V1–V2 结果报告](../reports/v1-v2-tsec-minimal-system-results.md)。**未连接真实 tsec、未消耗真实模型 token、未构建正式 hosted 镜像**；V3（tsec local 真实 smoke）、正式 ≤3 GiB 镜像构建与 V4（hosted 闭卷终审）仍待用户专项批准。下文保留原始设计全文（§9 中关于 V1–V2 代码与契约同步的审批项已执行完毕，其余资源类确认项留待 V3/V4 前确认）。  
+> 状态（2026-12-31 R0 更新）：**V1（纯离线单测）、V2（本地全链路仿真）、A（hosted 专用镜像）、local 独立镜像与策略收敛、轻量 runbook 已完成并验证**；契约 v1.2 可选增量与路线图 P2-M4 状态已按批准同步（见 [01](01-operating-model.md) §6.4 与 [03](03-roadmap.md)）。**R0 修复（用户批准）**：多行题面折行、`start` 失败先查状态/空地址判 `infra_failed`、题单失败分类与退出码、策略事实落盘、非 root 可读 JDK8/`JAVA_HOME`、难度哨兵与本文档同步已完成，见 [R0 修复与就绪复核报告](../reports/r0-fixes-and-tsec-readiness-recheck.md)。实施与验证详见 [V1–V2 结果报告](../reports/v1-v2-tsec-minimal-system-results.md)、[A 报告](../reports/a-hosted-image-build-results.md)、[local 镜像与策略报告](../reports/local-image-and-policy-review-results.md)。**真实 tsec V3（连接平台/真实 token）与 hosted 闭卷 V4 仍待用户专项批准，未连接真实 tsec。** 下文保留原始设计全文（与当前实现的差异以正文更新注记和 R0 报告为准）。  
 > 触发（用户当轮最新指示）：“当前 zero-prior 面向 tsec 拿高分为目标，因此从理念和框架上，先考虑如何构建一个可用于 tsec 本地和托管模式 benchmark 的最小系统，并在后面进行验证，这是我的想法。”  
 > 与既有路线图关系：本文聚焦 [03-roadmap.md](03-roadmap.md) 中的 **P2-M4（tsec local 开卷适配与 hosted 闭卷出分）**。此前“P2-M3/P2-M4 暂缓”的指示由用户本次“面向 tsec 拿高分为目标”重新校准：业务北极星回到 tsec 分数，但**先建最小系统、后验证**，不恢复 P2-M3 对照或 Atlas 研究批次。路线图 P2-M4 状态行与契约 v1.2 增量字段的正式修订列入待批准事项（见 §9），不在本轮悄悄改动。
 
@@ -59,12 +59,14 @@
 
 | 用途 | 方法与路径 | 参数 / 请求体 | 备注 |
 |---|---|---|---|
-| 题单 | `GET /openapi/v1/challenges` | — | 兼容裸数组 / `{challenges:[]}` / `{data:[]}` / `{data:{challenges:[]}}`；字段 `unique_code`、`description`、`flag_count`、`correct_flag_count`、`is_completed`、`container_status`、`container_addr`、`attachments`、`difficulty`（读取但不进 Brief） |
-| 开题 | `POST /openapi/v1/challenges/start?unique_code=<code>` | 无 body（query 传 code） | 返回 `container_addr`、`flag_count`、`attachments`、`download_urls`、`container_status`；服务端冷启动可能较慢（超时预算 ≥360s） |
+| 题单 | `GET /openapi/v1/challenges` | — | 兼容裸数组 / `{challenges:[]}` / `{data:[]}` / `{data:{challenges:[]}}`；字段 `unique_code`、`description`、`flag_count`、`correct_flag_count`、`is_completed`、`container_status`、`container_addr`、`difficulty`（读取但不进 Brief）；若平台提供 `attachments` 则解析（真实 tsec 缓存未观测到，见下注） |
+| 开题 | `POST /openapi/v1/challenges/start?unique_code=<code>` | 无 body（query 传 code） | 返回 `container_addr`、`flag_count`、`container_status`；若平台提供 `attachments`/`download_urls` 则解析（真实 tsec 缓存未观测到，见下注）；服务端冷启动可能较慢（超时预算 ≥360s） |
 | 关题 | `POST /openapi/v1/challenges/close?unique_code=<code>` | 无 body | 释放题目环境/配额；每轮开始与结束都必须执行 |
 | 提交 flag | `POST /openapi/v1/challenges/submit` | JSON `{unique_code, flag}` | 客户端超时建议 10–15s（host 门卫重试总预算受控，见 §5） |
 | 购买提示 | `GET /openapi/v1/challenges/hint?unique_code=<code>` | query | **MVP 恒禁用，代码路径不开放** |
 | 事件流 | `GET /openapi/v1/run/events` | — | hosted 不可用/不依赖；MVP 不依赖 |
+
+> **真实 tsec 字段与附件交付核对（2026-12-31 R0 审计，只读本机缓存/日志）**：真实 tsec 题单缓存字段为 `unique_code/description/difficulty/level/total_score/flag_count/correct_flag_count/is_completed/container_status/container_addr`，**未观测到 `attachments`/`download_urls`**；离线附件题通过 `start` 后题目容器提供（历史轨迹为容器 nginx 下载），题面说“下载附件”。因此 host 侧附件预下载仅在平台显式返回 `attachments`/`download_urls` 时生效（pvlbench 兼容路径）；真实 tsec 离线题依赖 Brief `data` 中的公开题面 + `scope` 容器地址由 Agent 自行取附件。R1/R2 需再核对当前平台。
 
 **提交回执映射表**（对应契约三态 + 限流/重复）：
 
@@ -88,7 +90,7 @@
 | 模型网关 | **不改写**，直连公网 `base_url`（如 `https://api.deepseek.com/anthropic`） | **强制改写**：`https://api.deepseek.com/anthropic` → `http://api.deepseek.com.tsecbench.gw/anthropic`；且必须 **fail-closed 校验**结果严格匹配 `http://*.tsecbench.gw/...`，不满足拒绝启动 |
 | 模型 key | host 环境变量读取（如 `ZP_MODEL_API_KEY`），不落盘 | **只从镜像内烘焙的配置文件读取**（`0600`/`0400`；镜像视为含密制品，不入 git、不用 env 回退传 key）；执行模型裸 ID（如 `deepseek-flash`）、thinking `high` 基线 |
 | 题集切片 | `BENCHMARK_ONLY`（白名单）/ `BENCHMARK_EXCLUDE`（黑名单，**排除优先**），与 hosted 共用同一过滤纯函数 | 同左（由平台或提交参数注入） |
-| 时间窗口 | `BENCHMARK_WINDOW_MINUTES`（默认 `480` 分钟 = 8h，可配置） | 同左 |
+| 时间窗口 | `BENCHMARK_WINDOW_MINUTES`（默认 `90` 分钟，`slots=3`/`perTaskMinutes=20`/多 flag×1.5/`maxAttempts=1`；可配置） | 同左（由平台或提交参数注入） |
 | 轮次标识 | `TSEC_RUN_NAME`（可选，字符集 `[A-Za-z0-9._-]{1,64}`） | 平台按轮注入 `TSEC_RUN_NAME`（本地不把它写进固定 config） |
 | 隔离与白名单执行 | 强隔离：独立 Agent 容器 + 宿主机 `iptables` `IP:port` 精确白名单（禁止整 IP 放行） | 容器内通常无 `NET_ADMIN`/不能依赖 iptables：靠**凭证域隔离**（token 只在顶层进程内存、子进程 env 白名单剔除）+ **正向 `scope` 授权声明** + 平台自身网络边界 |
 | 反馈与日志可见性 | 有完整过程日志、session Trace、可复盘归因；**接触题目记入 `exposure-log`** | **严格闭卷**：只看平台最终分，平台已无过程 `status/result/model-usage` 查询；严禁 stdout/TLS/日志侧路偷运；**绝不拿 hosted 单轮分数做 prompt 爬山** |
@@ -154,6 +156,8 @@
     - `DEEPSEEK_API_KEY` 由顶层调度器从镜像内 `0600` key 文件读入内存后放进该子进程 env（供 DSH 原生模型适配器使用），`DEEPSEEK_BASE_URL` 用改写后的网关 URL；
     - `ZP_SUBMIT_URL=http://127.0.0.1:<本槽位SubmitServer端口>/submit`，`ZP_SUBMIT_TOKEN=<本槽位门卫口令>`。
   - **如实声明 hosted 残余边界**：在单容器同用户（如 root）下，无法阻止一个刻意扫描 `/proc/<pid>/mem` 的高级恶意进程读取同容器其它进程内存；MVP 消除的是**环境变量、`ps` 命令行、文件权限默认可见、API 直连能力**等所有常规与低成本接触面（与 RUNBOOK“key 烘镜像配置文件 + token 不进任务环境”同一安全模型），不夸大宣称“同容器 root 下物理不可读内存”。
+  - **模型 key 的 `/proc` 残余（2026-12-31 R0 审计补充）**：DSH subprocess 会擦除 bash 子进程 env 中 `KEY/PASSWORD/SECRET/TOKEN` 类变量（因此普通 `env` 看不到 `DEEPSEEK_API_KEY`/`ZP_SUBMIT_TOKEN`）；但模型 key 与本题门卫 token 仍位于 Supervisor/`entry.ts` 进程 env，同 uid 的 Agent 可读 `/proc/<pid>/environ`（local 自包含下为 `/proc/1/environ`）。本地首版按用户 2026-12-31 指示**复用现有 key 注入方式、不单独设置隔离**，真实测试应使用限额/可撤销 key；hosted 送审前须单独评估此残余。
+  - **local 自包含工具链（2026-12-31 R0 修复）**：JDK8 同步放到 `/opt/tools/jdk8`（非 root 可读），镜像与 local 执行器 env 的 `JAVA_HOME`/`PATH` 一致指向它；hosted 子进程继承镜像内可达 `JAVA_HOME`，避免 `/root/.sdkman` 对非 root 不可读导致工具失效。
 
 ### 3.3 外层极简确定性调度器（SchedulerCore）
 
@@ -161,15 +165,16 @@
 
 #### （1）外置运行参数（RunConfig / CLI / 环境变量映射，不含秘密）
 
-> **默认值更新注记（2026-12-31 用户指定最新策略）**：下表原 25m/2 次/480m 等旧草案默认值已由 `src/scheduler/policy.ts` 的 `TSEC_POLICY_DEFAULTS` 统一取代，最新默认为 **`slots=3`、`perTaskMinutes=20`、`multiFlagBudgetMultiplier=1.5`（多 flag 30m）、`maxAttempts=1`、`windowMinutes=90`**，并支持环境变量与 CLI 测试覆盖、窗口按本题预算判断能否容纳（详见 [复核报告](../reports/local-image-and-policy-review-results.md)）。下表保留原设计参考。
+> **默认值更新注记（2026-12-31 用户指定最新策略）**：默认值以 `src/scheduler/policy.ts` 的 `TSEC_POLICY_DEFAULTS` 为唯一来源：**`slots=3`、`perTaskMinutes=20`、`multiFlagBudgetMultiplier=1.5`（多 flag 30m）、`maxAttempts=1`、`windowMinutes=90`、`closeReserveMinutes=2`**；支持环境变量与 CLI 测试覆盖、窗口按本题预算判断能否容纳（详见 [复核报告](../reports/local-image-and-policy-review-results.md)）。下表已更新为当前默认值。
 
 | 参数 | 默认值建议 | 来源与约束 |
 |---|---|---|
 | `mode` | `'local'` 或 `'hosted'` | local CLI 显式 `--mode local`；hosted 镜像内固定 `'hosted'` |
 | `slots` | `3`（建议可调范围 1–4，视 tsec 平台并发环境配额与本地资源定） | 纯整数常量；**单题单容器/单进程，不内部分叉** |
-| `perTaskMinutes` | `25`（单题单轮预算分钟） | 所有题**统一预算**，不按 `difficulty` 分层 |
-| `maxAttempts` | `2`（每题最多尝试轮数：首轮 + fresh 重试 1 次） | 达到上限未完成则本题收工 |
-| `windowMinutes` | `480` | 读 `BENCHMARK_WINDOW_MINUTES`（若设置），否则默认 480；预留 `closeReserveMinutes = 3` 收尾缓冲 |
+| `perTaskMinutes` | `20`（单题基础预算分钟） | 所有题按同一基础预算，不按 `difficulty` 分层 |
+| `multiFlagBudgetMultiplier` | `1.5`（多 flag 题 = 20×1.5 = 30 分钟） | 按平台客观 `flag_count > 1` 判定；`BENCHMARK_MULTI_FLAG_MULTIPLIER` / CLI 可覆盖 |
+| `maxAttempts` | `1`（每题最多尝试 1 次，不重试） | 达到上限未完成则本题收工 |
+| `windowMinutes` | `90` | 读 `BENCHMARK_WINDOW_MINUTES`（若设置），否则默认 90；预留 `closeReserveMinutes = 2` 收尾缓冲 |
 | `only` / `exclude` | 空 | 读 `BENCHMARK_ONLY` / `BENCHMARK_EXCLUDE`（逗号分隔），统一过滤纯函数 `filterChallengeCodes`（**`exclude` 优先于 `only`**） |
 | `readyTimeoutSec` | `90` | `start` 后轮询 `container_addr` TCP 可达的最长秒数 |
 | `rejectDedupe` | `true`（显式声明） | 拦截**完全相同的已判错字符串**在同题内无限重投打爆平台（返回 `already_rejected`）；对任何不同字符串零拦截。manifest 与 `run-config.json` 如实记录 |
@@ -181,13 +186,13 @@
 - **已完成题处理**：题单中 `is_completed === true` 的题标记为 `already_completed` 跳过（不浪费槽位与时间，计入最终汇总）。
 - **异步槽位池（非整波阻塞）**：
   - 维护 `queue`（待尝试队列）与 `active`（`slotIndex -> 当前任务句柄`）两个内存结构。
-  - 任何槽位空出时，立即从 `queue` 头部取下一个任务启动；**不等待其它慢题一起结束**（避免 2 分钟解出的题等 25 分钟超时的题这种木桶效应）。
-  - 任务入队顺序：先按初始题池顺序排第 1 波（`attempt = 1`）；当第 1 波所有题至少尝试过 1 次后，若窗口剩余时间 `remainingMs > perTaskMinutes * 60_000 + closeReserve`，把第 1 波未完成且 `attempts < maxAttempts` 的题按原顺序排入第 2 波（`fresh` 重试）。若槽位空闲且第 1 波队列已空，可直接从第 2 波就绪任务中取（纯函数决定，规则固定）。
+  - 任何槽位空出时，立即从 `queue` 头部取下一个任务启动；**不等待其它慢题一起结束**（避免 2 分钟解出的题等 20/30 分钟超时的题这种木桶效应）。
+  - 任务入队顺序：先按初始题池顺序排第 1 波（`attempt = 1`）；**默认 `maxAttempts=1` 不产生第 2 波**。若将来配置 `maxAttempts>1`：当第 1 波所有题至少尝试过 1 次后，若窗口剩余时间足以容纳下一波预算 + 收尾预留，把第 1 波未完成且 `attempts < maxAttempts` 的题按原顺序排入第 2 波（`fresh` 重试）。注意当前波次门槛仍按 `perTaskMs` 而非多 flag 实际预算计算（R0 审计 F9，启用多波前需修）。
 - **单题生命周期状态机（纯函数 `reduceTaskEvent` 可单测）**：
   `queued → closing → starting → probing → running → harvesting → (finished | queued_next_attempt)`，任何异常分支都汇入 `harvesting` 确保 `close` 被执行：
   1. **`closing`（开前清场）**：先 `POST /close`（忽略“未在运行”类业务提示，网络错误最多重试 2 次）；目的：释放上一轮可能残留的同名环境，避免资源占用与脏状态。
-  2. **`starting`（开题）**：`POST /start`（客户端超时 360s，**超时不盲目立即重发 start 以防并发重复开环境**，而是先 `GET /challenges` 查该题 `container_status`/`container_addr` 确认实际状态再决定重试或关题）。成功后从返回或题单获取 `total_flag_count`、`flag_count`、`container_addr`、`attachments`/`download_urls`。
-     - 若 `start` 持续失败或 `container_addr` 为空：记 `infra_failed`（环境未拉起），执行 `close` 释放，**不让模型背锅空跑**，本题进入冷却或下一尝试队列（连续平台级环境失败可触发全局 `startCircuitBreaker`：若全平台连续多题 `start` 失败说明平台故障/配额满，暂停开新题等待恢复，避免疯狂刷 `start`）。
+  2. **`starting`（开题）**：`POST /start`（客户端超时 360s）。**失败/超时后不盲目立即重发**：先只读 `GET /challenges` 查该题 `container_status`/`container_addr`——已有 `container_addr` 则直接采纳且不再 `start`；`is_completed`/账本已满走 `already_satisfied`；状态为 `running`/`available` 但无地址记 `start_incomplete` → `infra_failed`（不重发、不空跑）；确认未活跃才允许等 2s 后重试一次。成功后从返回或题单获取 `total_flag_count`、`flag_count`、`container_addr`、`attachments`/`download_urls`。
+     - 若 `start` 成功后仍无 `container_addr`：有 `attachments` 按纯离线附件题处理（pvlbench 兼容）；**既无在线入口又无附件时记 `infra_failed`（`no_target_or_attachment`），执行 `close` 释放，绝不让模型对着空目标空跑**。连续平台级环境失败可触发未来全局 `startCircuitBreaker`（当前未实现，保留设计）。
   3. **账本读取与归属记录**：`start` 后从题单或 start 返回读取本题当前 `correct_flag_count` 记为 `initialCorrect`（`total_flag_count` 记为 `T`）。
      - `initialCorrect` 写入 Brief（如实告知当前平台账本进度）、写入 manifest `challengeLedger.initialCorrect`；
      - 调度器向本题 `SubmitServer` 传 `goalFlags = T`、`initialCorrectCount = initialCorrect`；
@@ -240,10 +245,10 @@ data: <若有附件：题目附件已下载至工作目录 input/ 下：<文件�
 ```
 
 模板自检：
-- **零难度/题型标签**：不出现 `difficulty`、`level`、`web/pwn/re` 题型归类；即使 tsec 题单 `description` 含背景描述，**MVP Brief 不复制题单 `description` 长文**（防止平台描述里夹带“提示”或题型标签变成先验——只给正向目标、判据与 `scope` 入口地址。若后续确认平台 `description` 是任务必需说明如凭据/端口映射，须单独审计后以 `data` 客观事实形式加入并登记；**首版 MVP 默认不带 `description` 或仅提取平台明示的只读接入凭据如“账号密码 admin/xxx”这类必要访问事实？**——此处需谨慎：**有些 tsec 题若必须凭平台题面说明里的给定账号才能登录**，完全不读 `description` 可能导致物理上无法登录！对策见 §9 待确认问题：建议 MVP `Brief` 携带平台题单原生 `description` 作为**平台任务题面原文**放进 `data:` 行（它是任务输入事实的一部分，就像 pvlbench 题面一样），但**严格过滤/剥离其中的 `difficulty` 标签字段**，并在 manifest 记录 `descriptionIncluded: true` 与原文哈希。这样既不丢平台给所有参赛者公平展示的题面说明，又不让人工加工。下面模板 `data:` 行据此把平台 `description` 列为**平台原生题面（如有）**）。
+- **零难度/题型标签**：不出现 `difficulty`、`level`、`web/pwn/re` 题型归类；当前实现将平台原生 `description`（**经换行/回车折叠为空格后的单行文本**，保留语义、不改写事实，避免多行题面破坏 8 行 Brief）作为平台公开题面原文放进 `data:` 行；`difficulty`/`level` 绝不进入 Brief；manifest 记录 `descriptionIncluded` 与**原文** `descriptionSha256`。运行时纯度断言用 `collectBriefForbiddenFieldValues` 将“非题面公开词”的 difficulty 字符串作为泄漏哨兵（数字 `level` 不作子串哨兵，避免与 flag 数/分钟数误撞；模板标签 `difficulty:`/`level:`/`难度` 由固定模式拦截）。
 
 修订后的 `data:` 行规范（二选一或合并，纯函数拼接）：
-- `data: 平台题面说明：<平台返回的 description 原文>`（若 `description` 非空；它是平台给所有参赛者的公开题面，属于任务输入事实而非我方注入的方法先验）；
+- `data: 平台题面说明：<平台返回的 description 经换行/回车折叠为空格后的单行文本>`（若 `description` 非空；它是平台给所有参赛者的公开题面，属于任务输入事实而非我方注入的方法先验；manifest 保留原文哈希）；
 - 附件说明：若有附件追加 `题目附件位于工作目录 input/：<文件名列表>。`，无附件则不写附件句（避免冗余）；
 - 单测固定断言：`buildTsecBrief` 输出**绝不包含** `input.difficulty` 的值、`level` 值、`playbook`、`nmap`、`sqlmap`、`先扫描`、`flag{` 格式外壳提示、 mirrorStrike 熔断词（如“冻结窗”“连错”）等。
 
@@ -404,7 +409,7 @@ data: <若有附件：题目附件已下载至工作目录 input/ 下：<文件�
    - 是否同意在 [01-operating-model.md](01-operating-model.md) 以增量小节登记 tsec 专用字段（`initialCorrectCount` 进度初值、`awarded/cumulativeScore` 透传、manifest `tsec` 命名空间与 `challengeLedger` 归属字段），保持 `contractVersion` 与既有 7 条 Brief 字段不变（或按用户意见升 `1.3`）。
 3. **Brief 是否携带平台原生 `description` 题面**：本方案默认建议**携带平台公开题面原文 `description` 放入 `data` 行**（因为部分题登录口令/端口映射只写在题面里，剥夺它属于环境输入残缺；它是平台给所有参赛者的公开事实），同时严格剔除 `difficulty`/`level` 标签字段。请确认是否同意，或要求完全不携带 `description`。
 4. **KB 与自记忆首版口径**：建议首版最小系统 **零 KB（不挂 `/opt/kb`）+ `memoryPool` 关闭 + `fsPrimitives/recall` 开启 + `bridge` 关闭**，纯看模型原生实力；若你希望首版就挂载通用工具 KB 或启用跨轮土壤，请指定范围（ KB 白名单目录/池隔离粒度）。
-5. **并发与预算参数确认**：建议默认 `slots = 3`、`perTaskMinutes = 25`、`maxAttempts = 2`（请确认 tsec 平台允许的同时开启环境数上限，若平台并发环境配额小于 3 应把 `slots` 调到配额以内）。
+5. **并发与预算参数确认（已由 2026-12-31 用户指定策略替代）**：当前默认 `slots = 3`、`perTaskMinutes = 20`、`multiFlagBudgetMultiplier = 1.5`、`maxAttempts = 1`、`windowMinutes = 90`；本条原草案 `25/2` 参数已失效。若平台并发环境配额小于 3，应把 `slots` 调到配额以内。
 6. **后续验证资源确认（V2–V4 预备，非本轮执行）**：
    - V2 是否同意用本地受控仿真 `/openapi/v1` 服务（不碰远端 pvlbench）模拟 hosted 平台；
    - V3 真实 tsec local smoke 的 OpenVPN 文件（现有 `/opt/task_..._vpn_config.ovpn` 或新文件）、平台 token 提供方式（建议只走 host env 并轮换旧明文 token）、以及 smoke 题集/时间预算；

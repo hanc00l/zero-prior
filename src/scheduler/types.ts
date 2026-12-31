@@ -132,7 +132,7 @@ export interface TsecRunSummary {
   startedAt: string;
   finishedAt: string;
   durationMs: number;
-  stoppedReason: 'queue_exhausted' | 'window_reached' | 'auth_fail_closed' | 'platform_circuit_breaker';
+  stoppedReason: 'queue_exhausted' | 'window_reached' | 'auth_fail_closed' | 'platform_unreachable' | 'platform_circuit_breaker';
   config: Record<string, unknown>;
   totals: {
     poolSize: number;

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseCodeList, filterChallengeCodes, selectInitialPool, shouldStopDispatch, canScheduleAnotherAttempt, computeGainedCorrect, assignSlotNetwork, validateRunConfig } from '../../src/scheduler/core.ts';
-import { buildTsecBrief, assertTsecBriefPurity } from '../../src/scheduler/brief.ts';
+import { parseCodeList, filterChallengeCodes, selectInitialPool, shouldStopDispatch, canScheduleAnotherAttempt, computeGainedCorrect, assignSlotNetwork, validateRunConfig, schedulerExitCode } from '../../src/scheduler/core.ts';
+import { buildTsecBrief, assertTsecBriefPurity, collectBriefForbiddenFieldValues } from '../../src/scheduler/brief.ts';
 import type { ChallengeInfo } from '../../src/targets/local-lab-protocol.ts';
 import type { TsecRunConfig } from '../../src/scheduler/types.ts';
 
@@ -61,6 +61,14 @@ test('validateRunConfig 参数硬校验（含 hosted 网关 URL 基本校验）'
   assert.throws(() => validateRunConfig({ ...base, closeReserveMinutes: 500 }));
 });
 
+test('schedulerExitCode：正常收尾=0、auth_fail_closed=2、platform_unreachable/platform_circuit_breaker=3', () => {
+  assert.equal(schedulerExitCode('queue_exhausted'), 0);
+  assert.equal(schedulerExitCode('window_reached'), 0);
+  assert.equal(schedulerExitCode('auth_fail_closed'), 2);
+  assert.equal(schedulerExitCode('platform_unreachable'), 3);
+  assert.equal(schedulerExitCode('platform_circuit_breaker'), 3);
+});
+
 test('buildTsecBrief 在线题：含真实计分动力学与 awarded 透传说明，零难度哨兵与策略词泄漏', () => {
   const brief = buildTsecBrief({
     totalFlagCount: 3, initialCorrect: 1, minutes: 25,
@@ -76,6 +84,31 @@ test('buildTsecBrief 在线题：含真实计分动力学与 awarded 透传说�
   assert.doesNotMatch(brief, /HARD_DIFF_SENTINEL_99|98765/);
   assert.doesNotMatch(brief, /rate_limited.*错误答案/);
   assert.match(brief, /这两种情况均不代表答案错误/);
+});
+
+test('buildTsecBrief 平台题面含多行/回车：折叠为单行且仍恰好 8 行，语义保留', () => {
+  const description = '第一行说明\r\n第二行凭据：admin / admin\n\n第三行 flag 位置未知\r第四行';
+  const brief = buildTsecBrief({
+    totalFlagCount: 2, initialCorrect: 0, minutes: 30,
+    scopeEndpoints: ['10.10.0.5:8080'], description, attachmentNames: [],
+  });
+  assertTsecBriefPurity(brief);
+  assert.equal(brief.split('\n').length, 8, '题面换行不得增加 Brief 行数');
+  assert.equal(brief.includes('\r'), false, '不得残留回车符');
+  for (const part of ['第一行说明', '第二行凭据：admin / admin', '第三行 flag 位置未知', '第四行']) {
+    assert.ok(brief.includes(part), '题面片段必须保留: ' + part);
+  }
+  assert.match(brief, /第一行说明 第二行凭据：admin \/ admin 第三行 flag 位置未知 第四行/);
+});
+
+test('collectBriefForbiddenFieldValues：仅对非题面公开词的 difficulty 做哨兵；题面自然词与数字 level 不误报', () => {
+  assert.deepEqual(collectBriefForbiddenFieldValues({ difficulty: 'HARD_SENTINEL_99', description: '平台题面' }), ['HARD_SENTINEL_99']);
+  assert.deepEqual(collectBriefForbiddenFieldValues({ difficulty: 'hard', description: '这是一个 hard 题' }), [], '题面本身含 hard 时不能当作泄漏哨兵');
+  assert.deepEqual(collectBriefForbiddenFieldValues({ difficulty: '  ', description: 'x' }), []);
+  assert.deepEqual(collectBriefForbiddenFieldValues({ description: 'x' }), []);
+  const brief = buildTsecBrief({ totalFlagCount: 1, initialCorrect: 0, minutes: 20, scopeEndpoints: ['10.0.0.1:80'], description: '这是一个 hard 题', attachmentNames: [] });
+  assert.doesNotThrow(() => assertTsecBriefPurity(brief, { forbiddenFieldValues: collectBriefForbiddenFieldValues({ difficulty: 'hard', description: '这是一个 hard 题' }) }));
+  assert.throws(() => assertTsecBriefPurity(brief.replace('goal: ', 'goal: level: 1 ')), /forbidden prior pattern/);
 });
 
 test('buildTsecBrief 离线附件题：正向声明仅限本地工作目录，不含 IP 目标；固定模板含策略词或难度值时被纯度断言拒绝', () => {

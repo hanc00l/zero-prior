@@ -5,6 +5,7 @@ import { mkdtemp, rm, readFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { runTsecBenchmark } from '../../src/scheduler/runner.ts';
+import { schedulerExitCode } from '../../src/scheduler/core.ts';
 import { buildHostedChildEnv } from '../../src/scheduler/executor-hosted.ts';
 import { buildLocalDockerPlan } from '../../src/scheduler/executor-local.ts';
 import type { ExecutorFn, PlatformClientLike, SchedulerDeps, TsecRunConfig } from '../../src/scheduler/types.ts';
@@ -159,6 +160,21 @@ test('runner 并发与隔离：槽位并发不超过上限、跨槽门卫口令�
       assert.equal(raw.includes(SIM_TOK), false, '平台 token 绝不落盘');
       assert.equal(raw.includes(SIM_KEY), false, '模型 key 绝不落盘');
     }
+    const summaryJson = JSON.parse(diskSummary) as { config?: Record<string, unknown> };
+    assert.equal(summaryJson.config?.multiFlagBudgetMultiplier, 1.5, 'summary 必须记录多 flag 预算倍率');
+    assert.equal(summaryJson.config?.localImage, null, 'summary 必须记录 localImage（未指定时为 null）');
+    const rootCfg = JSON.parse(diskConfig) as Record<string, unknown>;
+    assert.equal(rootCfg.multiFlagBudgetMultiplier, 1.5);
+    assert.equal(rootCfg.localImage, null);
+    const c3Cfg = JSON.parse(await readFile(path.join(dir, 'c-03', 'attempt-1', 'run-config.json'), 'utf8')) as { budget?: Record<string, unknown>; localImage?: unknown };
+    assert.equal(c3Cfg.budget?.perTaskMinutes, 0.03);
+    assert.equal(c3Cfg.budget?.multiFlagBudgetMultiplier, 1.5);
+    assert.equal(c3Cfg.budget?.budgetMinutes, 0.045, '多 flag 题实际预算应落盘（0.03×1.5）');
+    assert.equal(c3Cfg.localImage, null);
+    const c3Manifest = JSON.parse(await readFile(path.join(dir, 'c-03', 'attempt-1', 'run-manifest.json'), 'utf8')) as { tsec?: Record<string, unknown> };
+    assert.equal(c3Manifest.tsec?.budgetMinutes, 0.045);
+    assert.equal(c3Manifest.tsec?.multiFlagBudgetMultiplier, 1.5);
+    assert.equal(c3Manifest.tsec?.localImage, null);
   } finally { await tcp.close(); await rm(dir, { recursive: true, force: true }); }
 });
 
@@ -219,9 +235,10 @@ test('runner 平台凭据 fail-closed：连续 401×5 触发 auth_fail_closed �
 });
 
 test('执行后端环境边界纯函数：即使 process.env 被污染，hosted 子进程 env 与 local 容器参数也不含平台 token/baseURL', () => {
-  const prevTok = process.env.BENCHMARK_TOKEN; const prevBase = process.env.BENCHMARK_BASE_URL;
+  const prevTok = process.env.BENCHMARK_TOKEN; const prevBase = process.env.BENCHMARK_BASE_URL; const prevJava = process.env.JAVA_HOME;
   process.env.BENCHMARK_TOKEN = SIM_TOK;
   process.env.BENCHMARK_BASE_URL = 'http://platform.internal-secret:8888';
+  process.env.JAVA_HOME = '/opt/tools/jdk8';
   try {
     const baseInput = {
       runId: 'r', uniqueCode: 'u', attempt: 1, slotIndex: 1, workspaceDir: '/tmp/w', dshHome: '/tmp/d', taskRunDir: '/tmp/r',
@@ -234,6 +251,7 @@ test('执行后端环境边界纯函数：即使 process.env 被污染，hosted 
     assert.equal('BENCHMARK_BASE_URL' in henv, false);
     assert.equal(JSON.stringify(henv).includes(SIM_TOK), false);
     assert.equal(henv.ZP_RUN_MODE, 'hosted');
+    assert.equal(henv.JAVA_HOME, '/opt/tools/jdk8', 'hosted 子进程应显式继承可读 JAVA_HOME');
 
     const lplan = buildLocalDockerPlan({ ...baseInput, runMode: 'local', slotNetwork: { slotId: 's1', containerIp: '172.32.0.21', submitPort: 23456 } }, 'zp-test-c1', {
       baseUrl: 'https://api.deepseek.com/anthropic', host: 'api.deepseek.com', port: 443, addresses: ['1.2.3.4'],
@@ -247,5 +265,36 @@ test('执行后端环境边界纯函数：即使 process.env 被污染，hosted 
   } finally {
     if (prevTok === undefined) delete process.env.BENCHMARK_TOKEN; else process.env.BENCHMARK_TOKEN = prevTok;
     if (prevBase === undefined) delete process.env.BENCHMARK_BASE_URL; else process.env.BENCHMARK_BASE_URL = prevBase;
+    if (prevJava === undefined) delete process.env.JAVA_HOME; else process.env.JAVA_HOME = prevJava;
+  }
+});
+
+test('runner 题单失败分类与退出码：网络错误→platform_unreachable(3)，401→auth_fail_closed(2)', async () => {
+  const dir1 = await mkdtemp(path.join(os.tmpdir(), 'zp-tsec-list-net-'));
+  const dir2 = await mkdtemp(path.join(os.tmpdir(), 'zp-tsec-list-401-'));
+  try {
+    const dummyExecutor: ExecutorFn = async () => ({ exitCode: 0, timedOut: false, durationMs: 1 });
+    const netErr = Object.assign(new Error('ECONNRESET'), { code: 'ECONNRESET' });
+    const s1 = await runTsecBenchmark(baseConfig(dir1), {
+      listClient: { listChallenges: async () => { throw netErr; } },
+      createPlatformClient: () => { throw new Error('should not create client after list failure'); },
+      executor: dummyExecutor, sleep: async () => undefined,
+    });
+    assert.equal(s1.stoppedReason, 'platform_unreachable', '非鉴权网络失败不得标成 auth_fail_closed');
+    assert.equal(schedulerExitCode(s1.stoppedReason), 3);
+    assert.match(String((s1 as { fatalError?: string }).fatalError ?? ''), /listChallenges_failed/);
+    assert.equal(s1.attempts.length, 0);
+
+    const authErr = Object.assign(new Error('401 unauthorized'), { httpStatus: 401 });
+    const s2 = await runTsecBenchmark(baseConfig(dir2), {
+      listClient: { listChallenges: async () => { throw authErr; } },
+      createPlatformClient: () => { throw new Error('should not create client after auth failure'); },
+      executor: dummyExecutor, sleep: async () => undefined,
+    });
+    assert.equal(s2.stoppedReason, 'auth_fail_closed');
+    assert.equal(schedulerExitCode(s2.stoppedReason), 2);
+  } finally {
+    await rm(dir1, { recursive: true, force: true });
+    await rm(dir2, { recursive: true, force: true });
   }
 });

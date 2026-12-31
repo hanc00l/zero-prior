@@ -3,7 +3,7 @@
 
 import type { ChallengeInfo } from '../targets/local-lab-protocol.ts';
 import type { SlotNetworkSpec } from '../world/firewall.ts';
-import type { TsecRunConfig } from './types.ts';
+import type { TsecRunConfig, TsecRunSummary } from './types.ts';
 
 export function parseCodeList(raw: string | undefined): string[] {
   if (!raw) return [];
@@ -57,6 +57,13 @@ export function validateRunConfig(config: TsecRunConfig): void {
     // hosted 网关 URL 由 entry.ts 在启动 DSH 前 fail-closed 校验，这里先校验输入可解析。
     void new URL(config.model.baseUrl);
   }
+}
+
+/** 进程退出码映射：0=正常收尾；2=平台凭据 fail-closed；3=平台不可达/熔断。 */
+export function schedulerExitCode(reason: TsecRunSummary['stoppedReason']): number {
+  if (reason === 'auth_fail_closed') return 2;
+  if (reason === 'platform_unreachable' || reason === 'platform_circuit_breaker') return 3;
+  return 0;
 }
 
 /** 窗口熔断：到达 (deadline - 收尾预留) 后禁止派发新任务。 */

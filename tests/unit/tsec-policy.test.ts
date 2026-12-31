@@ -80,4 +80,6 @@ test('local 自包含镜像模式：指定 localImage 时不挂载宿主 node/sr
   assert.equal(s.includes('ZP_RUN_MODE=local'), true);
   assert.equal(s.includes('DEEPSEEK_BASE_URL=https://api.deepseek.com/anthropic'), true, 'local 不改写模型网关');
   assert.ok(plan.dockerArgs.includes('--user'), '自包含 local 模式以宿主 uid 运行保证 session 可读写清理');
+  assert.ok(s.includes('JAVA_HOME=/opt/tools/jdk8'), '自包含 local 模式设置对非 root 可读的 JAVA_HOME');
+  assert.ok(plan.dockerArgs.some((a) => a.startsWith('PATH=/opt/node26/bin:/opt/tools/jdk8/bin:')), 'PATH 含可访问 JDK8 bin');
 });

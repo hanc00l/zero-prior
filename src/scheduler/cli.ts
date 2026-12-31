@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { LocalLabTarget } from '../targets/local-lab.ts';
 import { rewriteGatewayUrl, assertHostedGatewayUrl } from '../contract/gateway-url.ts';
 import { resolvePolicyFromEnv } from './policy.ts';
+import { schedulerExitCode } from './core.ts';
 import { runTsecBenchmark } from './runner.ts';
 import { runLocalExecutor } from './executor-local.ts';
 import { runHostedExecutor } from './executor-hosted.ts';
@@ -131,12 +132,13 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
     executor: mode === 'hosted' ? runHostedExecutor : runLocalExecutor,
   };
   const summary = await runTsecBenchmark(config, deps);
+  const exitCode = schedulerExitCode(summary.stoppedReason);
   process.stdout.write(JSON.stringify({
-    ok: summary.stoppedReason !== 'auth_fail_closed',
+    ok: exitCode === 0,
     runId: summary.runId, runMode: summary.runMode, stoppedReason: summary.stoppedReason,
     totals: summary.totals, summaryPath: path.join(runRootDir, 'summary.json'),
   }) + '\n');
-  return summary.stoppedReason === 'auth_fail_closed' ? 2 : 0;
+  return exitCode;
 }
 
 const isDirect = process.argv[1] ? path.resolve(process.argv[1]) === fileURLToPath(import.meta.url) : false;

@@ -7,7 +7,7 @@ import { normalizeContainerEndpoints, parseHostPort, probeTcpPort, type Challeng
 import { createFreshDshHome } from '../world/container-env.ts';
 import { deriveRunMetrics, sha256Hex } from '../metrics/derive.ts';
 import { checkPromptPurity } from '../contract/purity.ts';
-import { buildTsecBrief, assertTsecBriefPurity } from './brief.ts';
+import { buildTsecBrief, assertTsecBriefPurity, collectBriefForbiddenFieldValues } from './brief.ts';
 import { computeGainedCorrect, resolveAttachmentDownloadUrl } from './core.ts';
 import { taskBudgetMinutes, TSEC_POLICY_DEFAULTS } from './policy.ts';
 import type { AttemptOutcome, AttemptStatus, SchedulerDeps, TsecRunConfig } from './types.ts';
@@ -31,7 +31,14 @@ function sanitizeCode(code: string): string {
   return code.replace(/[^A-Za-z0-9._-]/g, '_').slice(0, 80);
 }
 
-function redactedRunConfig(config: TsecRunConfig, brief: string, slotIndex: number, uniqueCode: string, attemptNo: number): Record<string, unknown> {
+/** 平台题单中的环境活跃态（与 mirrorStrike 的 running/available 口径一致）。 */
+function isActiveContainerStatus(status: string): boolean {
+  const s = status.trim().toLowerCase();
+  return s === 'running' || s === 'available';
+}
+
+function redactedRunConfig(config: TsecRunConfig, brief: string, slotIndex: number, uniqueCode: string, attemptNo: number, budgetMinutes: number): Record<string, unknown> {
+  const multiplier = config.multiFlagBudgetMultiplier ?? TSEC_POLICY_DEFAULTS.multiFlagBudgetMultiplier;
   return {
     contractVersion: '1.2',
     runId: config.runId,
@@ -46,7 +53,8 @@ function redactedRunConfig(config: TsecRunConfig, brief: string, slotIndex: numb
     memoryPool: null,
     kb: { mounted: false },
     gateway: { rejectDedupe: config.rejectDedupe, submitRetryBudgetMs: config.submitRetryBudgetMs },
-    budget: { perTaskMinutes: config.perTaskMinutes },
+    budget: { perTaskMinutes: config.perTaskMinutes, multiFlagBudgetMultiplier: multiplier, budgetMinutes },
+    localImage: config.localImage ?? null,
     briefSha256: sha256Hex(brief),
     redactedFields: ['platformToken', 'modelApiKey', 'submitGatewayToken'],
   };
@@ -89,32 +97,63 @@ export async function runSingleAttempt(ctx: AttemptContext): Promise<AttemptOutc
   // 1. 开前清场（尽力一次，未运行类报错忽略）。
   try { await client.close(code); } catch { /* 继续 start */ }
 
-  // 2. 开题（有限重试 1 次；start 超时不连续猛发，第二次前先等 2s）。
+  // 2. 开题（最多 2 次 start；失败后先只读查询平台状态，禁止盲目重复开环境）。
+  //    - 题单已有 container_addr：直接采纳，绝不重发 start；
+  //    - 题单显示环境活跃但无地址：记 infra_failed，不重发、不空跑；
+  //    - 题单显示已完成账本：走 already_satisfied；
+  //    - 题单确认未活跃：允许一次重试（先等 2s）。
   let startRes: Awaited<ReturnType<typeof client.start>> | undefined;
+  let adopted: ChallengeInfo | undefined;
   let lastStartError = '';
-  for (let t = 0; t < 2 && !startRes; t += 1) {
+  for (let t = 0; t < 2 && !startRes && !adopted; t += 1) {
+    let failed = false;
     try {
       const r = await client.start(code);
       if (r.success !== false) startRes = r;
-      else lastStartError = 'platform success=false';
+      else { failed = true; lastStartError = 'platform success=false'; }
     } catch (err) {
+      failed = true;
       lastStartError = err instanceof Error ? err.message.slice(0, 200) : String(err);
       const st = (err as { httpStatus?: unknown } | null)?.httpStatus;
       if (typeof st === 'number') ctx.onPlatformStatus(st);
     }
-    if (!startRes && t === 0) await sleep(2000);
+    if (!failed) continue;
+    if (t === 0) {
+      let probe: ChallengeInfo | undefined;
+      try { probe = await client.getChallenge(code); } catch { /* 查询失败：按未知处理，允许一次重试 */ }
+      if (probe) {
+        if (probe.containerAddr.length > 0) { adopted = probe; lastStartError = ''; break; }
+        if (probe.isCompleted || (probe.flagCount > 0 && probe.correctFlagCount >= probe.flagCount)) { adopted = probe; lastStartError = ''; break; }
+        if (isActiveContainerStatus(probe.containerStatus)) {
+          lastStartError = 'start_incomplete: platform reports active container without addr';
+          break;
+        }
+      }
+      await sleep(2000);
+    }
   }
-  if (!startRes) return finishWithoutAgent('infra_failed', 'start_failed: ' + lastStartError, poolItem.flagCount || 1, poolItem.correctFlagCount);
+  if (!startRes && !adopted) return finishWithoutAgent('infra_failed', 'start_failed: ' + lastStartError, poolItem.flagCount || 1, poolItem.correctFlagCount);
 
-  let chInfo: ChallengeInfo = poolItem;
-  try { chInfo = await client.getChallenge(code); } catch { /* 用 startRes / poolItem 兜底 */ }
-  const rawAddrs = startRes.containerAddr.length > 0 ? startRes.containerAddr : chInfo.containerAddr;
+  let chInfo: ChallengeInfo = adopted ?? poolItem;
+  if (startRes) {
+    try { chInfo = await client.getChallenge(code); } catch { /* 用 startRes / poolItem 兜底 */ }
+  }
+  const rawAddrs = startRes
+    ? (startRes.containerAddr.length > 0 ? startRes.containerAddr : chInfo.containerAddr)
+    : chInfo.containerAddr;
   const scopeEndpoints = normalizeContainerEndpoints(rawAddrs);
-  const totalFlagCount = Math.max(1, Math.floor(chInfo.flagCount || startRes.flagCount || poolItem.flagCount || 1));
+  const totalFlagCount = Math.max(1, Math.floor(chInfo.flagCount || startRes?.flagCount || poolItem.flagCount || 1));
   const initialCorrect = Math.max(0, chInfo.correctFlagCount);
 
   if (initialCorrect >= totalFlagCount) {
     return finishWithoutAgent('already_satisfied', 'platform ledger already full at start', totalFlagCount, initialCorrect);
+  }
+
+  // 真实平台可能返回 HTTP 200 但未给出目标；既无在线入口又无离线附件时绝不启动模型空跑。
+  // 纯离线附件题（有 attachments 但无 container_addr）仍按离线流程处理（pvlbench 兼容）。
+  const attachments = chInfo.attachments.length > 0 ? chInfo.attachments : (startRes?.attachments ?? []);
+  if (scopeEndpoints.length === 0 && attachments.length === 0) {
+    return finishWithoutAgent('infra_failed', 'no_target_or_attachment: platform returned neither container_addr nor attachments', totalFlagCount, initialCorrect);
   }
 
   // 3. TCP 就绪探测（至少一个 IP:port 可达即环境就绪；无在线端点的纯附件题跳过）。
@@ -135,11 +174,10 @@ export async function runSingleAttempt(ctx: AttemptContext): Promise<AttemptOutc
   }
 
   // 4. host 侧预下载离线附件（携带 host token 且只访问同源地址；Agent 无需平台凭据）。
-  const attachments = (chInfo.attachments.length > 0 ? chInfo.attachments : (startRes.attachments ?? []));
   const downloadedMeta: Array<{ name: string; sha256: string; size: number }> = [];
   for (const att of attachments) {
     const localName = safeLocalAttachmentName(att.name);
-    const downloadUrl = resolveAttachmentDownloadUrl(att, startRes.downloadUrls) ?? ('/attachments/' + encodeURIComponent(att.name));
+    const downloadUrl = resolveAttachmentDownloadUrl(att, startRes?.downloadUrls) ?? ('/attachments/' + encodeURIComponent(att.name));
     let ok = false;
     for (let t = 0; t < 3 && !ok; t += 1) {
       try {
@@ -154,13 +192,20 @@ export async function runSingleAttempt(ctx: AttemptContext): Promise<AttemptOutc
   }
 
   // 5. 构造 Brief 并启动本题专属 SubmitServer（每尝试一个独立实例，跑完即销毁，状态零残留）。
-  const budgetMin = taskBudgetMinutes(config.perTaskMinutes, totalFlagCount, config.multiFlagBudgetMultiplier ?? TSEC_POLICY_DEFAULTS.multiFlagBudgetMultiplier);
+  const multiplier = config.multiFlagBudgetMultiplier ?? TSEC_POLICY_DEFAULTS.multiFlagBudgetMultiplier;
+  const budgetMin = taskBudgetMinutes(config.perTaskMinutes, totalFlagCount, multiplier);
+  const description = chInfo.description ?? poolItem.description;
   const brief = buildTsecBrief({
     totalFlagCount, initialCorrect, minutes: budgetMin, scopeEndpoints,
-    description: chInfo.description ?? poolItem.description,
+    description,
     attachmentNames: downloadedMeta.map((d) => d.name),
   });
-  assertTsecBriefPurity(brief);
+  assertTsecBriefPurity(brief, {
+    forbiddenFieldValues: collectBriefForbiddenFieldValues({
+      difficulty: chInfo.difficulty ?? poolItem.difficulty,
+      description,
+    }),
+  });
 
   await createFreshDshHome(dshHome);
   // 确保非 root 容器/子进程用户也能读写本题独立 workspace 与 dshHome（每次尝试独立目录）。
@@ -258,6 +303,7 @@ export async function runSingleAttempt(ctx: AttemptContext): Promise<AttemptOutc
       tsec: {
         uniqueCode: code, attempt: attemptNo, slotIndex, runMode: config.runMode,
         totalFlagCount, initialCorrect, finalCorrect, gainedCorrect: computeGainedCorrect(initialCorrect, finalCorrect),
+        budgetMinutes: budgetMin, multiFlagBudgetMultiplier: multiplier, localImage: config.localImage ?? null,
         challengeLedger: { initialCorrect, finalCorrect },
         descriptionIncluded: Boolean(chInfo.description),
         descriptionSha256: chInfo.description ? sha256Hex(chInfo.description) : null,
@@ -268,7 +314,7 @@ export async function runSingleAttempt(ctx: AttemptContext): Promise<AttemptOutc
   } catch (err) {
     execError = execError ?? ('metrics_derive_failed: ' + (err instanceof Error ? err.message : String(err)).slice(0, 120));
   }
-  await writeFile(path.join(taskRunDir, 'run-config.json'), JSON.stringify(redactedRunConfig(config, brief, slotIndex, code, attemptNo), null, 2) + '\n');
+  await writeFile(path.join(taskRunDir, 'run-config.json'), JSON.stringify(redactedRunConfig(config, brief, slotIndex, code, attemptNo, budgetMin), null, 2) + '\n');
 
   const outcome: AttemptOutcome = {
     uniqueCode: code, attempt: attemptNo, slotIndex, status,

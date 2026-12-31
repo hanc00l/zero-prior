@@ -1,6 +1,7 @@
 // hosted 执行后端：在当前容器内直接 spawn 本题 Supervisor（entry.ts）子进程，不套内层 Docker。
 // 安全核心：env 采用显式白名单构造（绝不展开 process.env），BENCHMARK_TOKEN/BENCHMARK_BASE_URL 绝不进入子进程。
 
+import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
@@ -16,6 +17,10 @@ export function buildHostedChildEnv(input: ExecutorInput): Record<string, string
     if (typeof val === 'string' && val.length > 0) env[key] = val;
   }
   env.PATH = path.dirname(process.env.ZP_NODE_BIN ?? process.execPath) + ':/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin';
+  // 模型/工具子进程需要可达的 JAVA_HOME：优先沿用镜像内已经校验过的 ENV，其次兜底到可读 JDK 路径。
+  const javaHome = process.env.JAVA_HOME;
+  if (javaHome) env.JAVA_HOME = javaHome;
+  else if (existsSync('/opt/tools/jdk8')) env.JAVA_HOME = '/opt/tools/jdk8';
   env.DSH_HOME = input.dshHome;
   env.ZP_DSH_HOME = input.dshHome;
   env.ZP_WORKSPACE = input.workspaceDir;

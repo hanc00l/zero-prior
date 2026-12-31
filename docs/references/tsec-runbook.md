@@ -9,6 +9,7 @@
 1. **切片分数不可直接比**：`BENCHMARK_ONLY` / `BENCHMARK_EXCLUDE` 切片轮的解题数/分数与全量轮**不可直接比较**（只影响口径，报告时必须注明切片范围）。
 2. **运行中只读观察，绝不并发干预**：一轮跑起来后，禁止用同一平台 token 从别的终端对同名题手动发 `start`/`close`/`submit`，也不要同时跑两轮 local 实验（会互相 `close` 对方环境）。
 3. **凭据只走环境变量/配置文件，不贴进命令历史**：平台 token 与模型 key 绝不明文写进命令行字面量（防 shell history 与 `ps` 泄漏）、绝不写入 git 跟踪文件；本手册代码里全部用环境变量引用。
+4. **模型 key 复用现有注入、`/proc` 是同容器已知残余**：local 经 `ZP_MODEL_API_KEY` env、hosted 经烘焙 key 文件；平台 token 隔离不变。DSH 会擦除 bash 子进程 env 的 `KEY/TOKEN` 类变量，但同 uid 的 Agent 仍可读 supervisor 进程 `/proc/<pid>/environ`（local 自包含下为 `/proc/1/environ`）。当前按用户决定不单独做 key 隔离，真实测试请使用**限额/可撤销**模型 key；hosted 送审前需单独评估。
 
 ## 2. 开跑前检查清单（全部满足再启动）
 
@@ -95,7 +96,7 @@ node src/scheduler/cli.ts --mode local \
 - 实时事件：`<run-dir>/scheduler-events.jsonl`（事件类型：`attempt_start`、`attempt_end`、`wave_enqueue`，含 `uniqueCode`、`slotIndex`、`initialCorrect`、`finalCorrect`、`closeOk`）。
 - 每题详情：`<run-dir>/<题号>/attempt-1/run-manifest.json`（含 `promptPurity`、`tsec.gainedCorrect`）与 `metrics.json`。
 - 结束汇总：`<run-dir>/summary.json`，重点字段：
-  - `stoppedReason`：`queue_exhausted`（题做完/重试次数用完）、`window_reached`（窗口收尾）、`auth_fail_closed`（平台 token 鉴权连续失败）；
+  - `stoppedReason`：`queue_exhausted`（题做完/重试次数用完）、`window_reached`（窗口收尾）、`auth_fail_closed`（平台 token 鉴权失败，退出码 2）、`platform_unreachable`（题单网络/5xx/超时失败，退出码 3）；
   - `totals.gainedFlagsTotal`（本轮净增正确 flag 数）、`fullySolvedThisRunCount`、`leakedEnvCount`（应为 0）、`promptPurityViolations`（应为 0）；
   - `notAttemptedWindowSkipped`：因剩余窗口放不下完整预算而未尝试的题号列表。
 
@@ -104,6 +105,8 @@ node src/scheduler/cli.ts --mode local \
 | 现象 | 系统行为 | 人工处理建议 |
 |---|---|---|
 | 连续 `401/403` 达 5 次 | 触发 `auth_fail_closed`：停止开新题、中止在跑 Agent、尽力 `close` 全部已开环境后退出（退出码 2） | 先确认平台 token 是否过期/被吊销或填错，**换有效 token 再重开**；不要不换 token 原地盲重跑 |
+| 题单网络/5xx/超时重试耗尽 | 触发 `platform_unreachable`：写 `summary.json` 与 `fatalError` 后退出（退出码 3）；不会标成认证失败 | 检查 OpenVPN/路由、平台地址与健康状态；token 未过期时不要盲目换 token |
+| 单题 `start` 失败/返回空目标 | `start` 异常先查题单：已有地址直接复用；活跃但无地址、或既无 `container_addr` 又无附件 → `infra_failed` 并 `close`（`no_target_or_attachment`）；不会让模型空跑 | 查看 `<run-dir>/<题号>/attempt-1/attempt-summary.json` 的 `error`；多题同类失败时查平台配额/健康 |
 | 提交返回 `429` 或 `5xx` | 门卫在预算内退避重试，耗尽回 `rate_limited` / `verification_unavailable`（**不判错、不污染同值重投**） | 属平台限流或抖动，正常由模型根据真实反馈调整；无需人工干预 |
 | 单题 20/30 分钟超时 | 终止该槽位 Agent、触发早停收尾、执行 `close` 释放环境、槽位立即补下一题 | 正常现象，无需干预 |
 | 非 `.tsecbench.gw` 或 key 权限非 0400/0600（hosted） | 启动自检 fail-closed，进程非零退出且不发平台请求 | 检查镜像内模型 base URL 与 `/etc/zero-prior/model-key` 权限 |

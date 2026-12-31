@@ -30,6 +30,16 @@ test('Dockerfile.zero-prior-hosted 静态契约：不安装 PG/Redis/pi-agent，
   assert.equal(nonComment.includes('ZP_MODEL_KEY_FILE'), false);
 });
 
+test('Zero-Prior 专用 local/hosted Dockerfile 均提供非 root 可读 JDK8（/opt/tools/jdk8）与 JAVA_HOME', { skip: !existsSync('/opt/mirrorstrike-container/container/Dockerfile.zero-prior-local') || !existsSync(DOCKERFILE_PATH) }, () => {
+  for (const p of ['/opt/mirrorstrike-container/container/Dockerfile.zero-prior-local', DOCKERFILE_PATH]) {
+    const text = readFileSync(p, 'utf8');
+    const nonComment = text.split('\n').filter((l) => !l.trim().startsWith('#')).join('\n');
+    assert.match(nonComment, /COPY --from=ms_src \/root\/\.sdkman\/candidates\/java\/8\.0\.482\.fx-zulu \/opt\/tools\/jdk8/, path.basename(p) + ' 必须把 JDK8 放到非 root 可读路径');
+    assert.match(nonComment, /ENV JAVA_HOME=\/opt\/tools\/jdk8/);
+    assert.match(nonComment, /javac -version/, path.basename(p) + ' 构建期验证 javac 可用');
+  }
+});
+
 test('resolveModelKeyFile：CLI 参数 > env 指定 > hosted 默认 0400 文件存在时兜底 > undefined', () => {
   const dir = mkdtempSync(path.join(tmpdir(), 'zp-keyfile-'));
   try {

@@ -18,7 +18,8 @@
 - **宪法 v2.0（7 条不变量）**：[docs/spec/00-charter.md](docs/spec/00-charter.md)
 - **接口契约 v1.2**：[docs/spec/01-operating-model.md](docs/spec/01-operating-model.md)
 - **tsec 运行与应急手册（轻量，面向人/运维查阅）**：[docs/references/tsec-runbook.md](docs/references/tsec-runbook.md)
-- **tsec 审计与 local 就绪报告（只读审核，修复待批准）**：[docs/reports/audit-07f2ee5-to-24b877a-and-tsec-readiness.md](docs/reports/audit-07f2ee5-to-24b877a-and-tsec-readiness.md)
+- **tsec 审计与 local 就绪报告（只读审核）**：[docs/reports/audit-07f2ee5-to-24b877a-and-tsec-readiness.md](docs/reports/audit-07f2ee5-to-24b877a-and-tsec-readiness.md)
+- **R0 修复与本地 tsec 就绪复核报告**：[docs/reports/r0-fixes-and-tsec-readiness-recheck.md](docs/reports/r0-fixes-and-tsec-readiness-recheck.md)（F1/F2/F4/F5/F6/F7/F11 已修；126 单测与本地镜像仿真通过；F3 按用户指示不单独隔离 key；真实 tsec 待 VPN/token/key 与 R1/R2 批准）
 - **非人类视角与 Blackboard 运行时本体（最新思想与实现）**：[docs/records/nonhuman-perspective-and-blackboard-architecture.md](docs/records/nonhuman-perspective-and-blackboard-architecture.md)
 - **Local 独立镜像与调度策略基线（2026-12-31 用户指定）**：[复核与验证报告](docs/reports/local-image-and-policy-review-results.md)——local 自包含镜像 `zero-prior-local:latest` 仅存本地 Docker 不压缩（无 key 烘焙、网关直连、零宿主挂载自包含仿真通过）；调度策略集中于 [`src/scheduler/policy.ts`](src/scheduler/policy.ts)（默认 3 槽位 / 20m / 多 flag×1.5=30m / 最多 1 次 / 90m 窗口），支持环境变量测试覆盖与 `BENCHMARK_ONLY`/`BENCHMARK_EXCLUDE` 切片。
 - **tsec 最小系统（local / hosted，当前业务目标：tsec 拿高分）**：[设计方案](docs/spec/08-tsec-minimal-system.md)、[V1–V2 报告](docs/reports/v1-v2-tsec-minimal-system-results.md) 与 [A 专用镜像构建验收报告](docs/reports/a-hosted-image-build-results.md)（V1/V2 通过；专用 hosted 镜像在容器仓库新增构建、去 PG/Redis、零挂载仿真通过、压缩 2278MB < 3072MB；真实 tsec V3 与闭卷 V4 待批准）
@@ -82,7 +83,7 @@ PVLBENCH_TOKEN='<host-token>' ZP_MODEL_API_KEY='<host-model-key>' node src/cli/p
 
 ## 当前代码状态（重要提示）
 
-- 技术栈 TypeScript + DSH（`0.4.1-alpha.1`）；`@deepseek-ai/dsh-sdk-client@0.4.1-alpha.1` 作为运行时依赖，`typescript`/`@types/node` 为 devDependencies；`npm test` 117 项、`npm run typecheck`（strict）通过；`npm run check` 串起 typecheck + test + 文档链接 + 密钥扫描。
+- 技术栈 TypeScript + DSH（`0.4.1-alpha.1`）；`@deepseek-ai/dsh-sdk-client@0.4.1-alpha.1` 作为运行时依赖，`typescript`/`@types/node` 为 devDependencies；`npm test` 126 项、`npm run typecheck`（strict）通过；`npm run check` 串起 typecheck + test + 文档链接 + 密钥扫描。
 - **运行边界与已知限制**：
   - 当前 local runner 依赖 `ghcr.io/hanc00l/mirrorstrike-container:base`，并挂载宿主机 Node 26、DSH、`node_modules` 与 `src/supervisor`；容器内 Supervisor 经官方 SDK stdio JSON-RPC 启动/驱动受管 DSH runtime（`sdk-app` profile），**已移除 LlmProxy 与旧 `agent-runner.ts`**；
   - 模型由 DSH 原生适配器直连配置端点（`configs/runs/local-lab-default.json` 的 `model`）；容器出站按 `IP:port` 精确放行目标与模型端点，并通过 `--add-host` 固定模型 IPv4；模型 key 注入容器环境（D9；建议使用限额测试 key）；

@@ -27,7 +27,9 @@ export interface LocalDockerPlan {
 function containerEnvPairs(input: ExecutorInput): string[] {
   // 显式 env 白名单：绝不传 BENCHMARK_TOKEN / BENCHMARK_BASE_URL 进 Agent 容器。
   const pairs: Array<[string, string]> = [
-    ['PATH', '/opt/node26/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin'],
+    ['PATH', input.localImage
+      ? '/opt/node26/bin:/opt/tools/jdk8/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin'
+      : '/opt/node26/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin'],
     ['HOME', '/tmp'],
     ['DSH_HOME', '/opt/zero-prior/dsh-home'],
     ['ZP_DSH_HOME', '/opt/zero-prior/dsh-home'],
@@ -46,6 +48,7 @@ function containerEnvPairs(input: ExecutorInput): string[] {
     ['ZP_SUBMIT_HTTP_TIMEOUT_MS', '35000'],
     ['DSH_PERMISSION_MODE', 'danger-full-access'],
   ];
+  if (input.localImage) pairs.push(['JAVA_HOME', '/opt/tools/jdk8']);
   if (input.capabilities.fsPrimitives) pairs.push(['ZP_FS_PRIMITIVES', 'on']);
   if (input.capabilities.recall) pairs.push(['ZP_RECALL', 'on']);
   const out: string[] = [];

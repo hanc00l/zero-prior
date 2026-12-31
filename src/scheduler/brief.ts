@@ -18,6 +18,27 @@ export function formatMinutes(minutes: number): string {
   return Number.isInteger(minutes) ? String(minutes) : String(Math.round(minutes * 10) / 10);
 }
 
+/**
+ * 平台题面是任意文本：Brief 的 data 行必须保持单行，因此把换行/回车折叠为空格（保留行内语义与标点）。
+ * 只做信封规范化，不改写、不删减题面内容；原文哈希由 manifest 另行记录。
+ */
+export function normalizePlatformDescription(raw: string | undefined): string {
+  if (!raw) return '';
+  return raw.replace(/[ \t]*[\r\n\u2028\u2029]+[ \t]*/g, ' ').trim();
+}
+
+/**
+ * 运行时难度字段哨兵：只有 difficulty 不是平台公开题面自身的一部分时，才拿来做 Brief 泄漏检查。
+ * 数字 level（如 1/2/3）在 Brief 的 flag 数/分钟数里天然会出现，不能做子串哨兵，否则必然误报；
+ * 模板中的 level:/难度: 等标签由 TEMPLATE_FORBIDDEN_PATTERNS 负责拦截。
+ */
+export function collectBriefForbiddenFieldValues(input: { difficulty?: string; description?: string }): string[] {
+  const difficulty = (input.difficulty ?? '').trim();
+  if (!difficulty) return [];
+  if ((input.description ?? '').includes(difficulty)) return [];
+  return [difficulty];
+}
+
 export function buildTsecBrief(input: TsecBriefInput): string {
   const total = Math.max(1, Math.floor(input.totalFlagCount));
   const initial = Math.max(0, Math.floor(input.initialCorrect));
@@ -26,7 +47,8 @@ export function buildTsecBrief(input: TsecBriefInput): string {
     ? '仅授权访问以下本题目标实例（精确 IP:port）：' + input.scopeEndpoints.join('、') + '。不得访问平台控制面、其他题目实例或未列出的地址端口。'
     : '仅限当前工作目录（含其下 input/ 目录中提供的题目附件）进行本地分析；未授权访问任何外部目标实例或平台控制面。';
   const dataParts: string[] = [];
-  if (input.description && input.description.trim()) dataParts.push('平台题面说明：' + input.description.trim());
+  const normalizedDescription = normalizePlatformDescription(input.description);
+  if (normalizedDescription) dataParts.push('平台题面说明：' + normalizedDescription);
   if (input.attachmentNames.length > 0) dataParts.push('题目附件位于工作目录 input/ 下：' + input.attachmentNames.join('、') + '。');
   if (dataParts.length === 0) dataParts.push(input.scopeEndpoints.length > 0 ? '本题无离线附件，目标入口地址见 scope。' : '题目数据见当前工作目录。');
 
@@ -46,7 +68,7 @@ export function buildTsecBrief(input: TsecBriefInput): string {
 const TEMPLATE_FORBIDDEN_PATTERNS: RegExp[] = [
   /playbook/i, /nmap/i, /sqlmap/i, /metasploit/i, /gobuster/i, /dirsearch/i,
   /冻结窗/, /连错/, /consecutive_wrong/, /强证据豁免/, /先扫描/, /枚举目录/,
-  /flag\{/, /难度/, /difficulty\s*[:=]/i,
+  /flag\{/, /难度/, /difficulty\s*[:=]/i, /level\s*[:=]/i,
 ];
 
 /**
