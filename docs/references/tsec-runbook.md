@@ -1,0 +1,140 @@
+# Zero-Prior tsec 最小系统运行与应急手册（轻量版）
+
+> 定位：面向**人类操作者**（或协助运维的 DSH 会话查阅）的运行速查与应急参考，归 `references/` 非规范类。  
+> **绝不进入解题模型的上下文、镜像、工作区或 KB**；不解题、不教模型任何策略。  
+> 与 mirrorStrike 619 行运维契约的区别：本系统只有**单顶层调度进程、无 PG/Redis/worker/guard、无内部账本 DB、不支持赛中热改参数**，所以本手册不设 15 分钟硬巡检、不写赛中热补丁与守护重启流程。所有策略在启动前由代码常量或环境变量一次定死。
+
+## 1. 三条铁律（先看再动手）
+
+1. **切片分数不可直接比**：`BENCHMARK_ONLY` / `BENCHMARK_EXCLUDE` 切片轮的解题数/分数与全量轮**不可直接比较**（只影响口径，报告时必须注明切片范围）。
+2. **运行中只读观察，绝不并发干预**：一轮跑起来后，禁止用同一平台 token 从别的终端对同名题手动发 `start`/`close`/`submit`，也不要同时跑两轮 local 实验（会互相 `close` 对方环境）。
+3. **凭据只走环境变量/配置文件，不贴进命令历史**：平台 token 与模型 key 绝不明文写进命令行字面量（防 shell history 与 `ps` 泄漏）、绝不写入 git 跟踪文件；本手册代码里全部用环境变量引用。
+
+## 2. 开跑前检查清单（全部满足再启动）
+
+| # | 检查项 | local 模式要求 | hosted 模式要求 |
+|---|---|---|---|
+| 1 | 网络到靶场 | OpenVPN 已连接（`ip -br link` 可见 `tun*` 网卡，`ip route` 有靶场网段路由） | 平台内网自动可达，**不需要 OpenVPN** |
+| 2 | 平台凭据 | `BENCHMARK_BASE_URL`、`BENCHMARK_TOKEN` 已在 host shell export，token 有效（建议轮换旧 token） | 平台自动注入这两个变量，镜像内**不得预置** |
+| 3 | 平台无外部占用 | 确认当前无他人/其它脚本在打同一批题（执行 §2.1 只读检查看 `running` 状态） | 提交新评测轮前确认没有并行冲突轮次 |
+| 4 | 模型 key 与网关 | `ZP_MODEL_API_KEY` 已 export（不烘进 local 镜像）；`ZP_MODEL_BASE_URL`（默认 `https://api.deepseek.com/anthropic`）公网可达 | 镜像内 `0400` key 文件有效；模型 URL 经改写后能匹配 `http://*.tsecbench.gw/...`（不满足拒绝启动） |
+| 5 | 镜像与本地资源 | local 独立镜像 `zero-prior-local:latest` 已在本地 Docker（**不压缩**）；磁盘 ≥10GB 空闲、内存足够 3 容器并发 | 专用托管镜像已构建、压缩包 `<3072 MB`、烘真实限额 key 且哈希已冻结 |
+| 6 | Docker 与防火墙权限 | `docker network ls` 可用 `zp-agent-net`（缺了 runner 会自动建）；当前用户可免密 `sudo iptables`（local 白名单依赖） | 不依赖 iptables（靠凭证域隔离） |
+| 7 | 切片范围确认 | `BENCHMARK_ONLY`（只选）与 `BENCHMARK_EXCLUDE`（排除）想清楚；**排除优先于白名单** | 由平台/提交参数注入同名变量 |
+
+### 2.1 只读检查平台题号与当前状态（只发 `GET`，不改平台任何状态）
+
+在已 `export BENCHMARK_BASE_URL` 和 `BENCHMARK_TOKEN` 的 shell 中运行（已在本地仿真平台实测通过）：
+
+```bash
+node --input-type=module -e "
+const base = (process.env.BENCHMARK_BASE_URL || '').replace(/\/+$/, '');
+const tok = process.env.BENCHMARK_TOKEN || '';
+if (!base || !tok) throw new Error('BENCHMARK_BASE_URL / BENCHMARK_TOKEN required');
+const r = await fetch(base + '/openapi/v1/challenges', { headers: { Authorization: 'Bearer ' + tok, BENCHMARK_TOKEN: tok } });
+if (!r.ok) throw new Error('HTTP ' + r.status);
+const j = await r.json();
+const list = Array.isArray(j) ? j : (j.challenges || j.data || (j.data && j.data.challenges) || []);
+for (const c of list) console.log(c.unique_code + '\t' + (c.correct_flag_count ?? 0) + '/' + (c.flag_count ?? '?') + '\tcompleted=' + !!c.is_completed + '\t' + (c.container_status || 'unknown'));
+"
+```
+
+- 输出列依次为：`题号`、`已确认 flag 数/总 flag 数`、`平台是否已完成`、`环境状态`（如 `running` / `available`）。
+- 若看到大量非预期 `running` 题目：先人工确认是不是自己上一轮残留或别人正在跑；**不确定归属时不要贸然全局 close**。
+
+## 3. 标准启动命令与策略速查
+
+### 3.1 默认策略常量（代码内唯一来源：`src/scheduler/policy.ts` 的 `TSEC_POLICY_DEFAULTS`）
+
+| 策略项 | 默认值 | 环境变量（测试覆盖） | CLI 参数（优先级最高） |
+|---|---|---|---|
+| 并发槽位 | `3` | `BENCHMARK_SLOTS` | `--slots` |
+| 单题基础时长 | `20` 分钟 | `BENCHMARK_PER_TASK_MINUTES` | `--per-task-minutes` |
+| 多 flag 题倍率（`flag_count>1`） | `1.5`（=30 分钟） | `BENCHMARK_MULTI_FLAG_MULTIPLIER` | `--multi-flag-multiplier` |
+| 每题最多尝试次数 | `1`（不重试） | `BENCHMARK_MAX_ATTEMPTS` | `--max-attempts` |
+| 总窗口时长 | `90` 分钟 | `BENCHMARK_WINDOW_MINUTES` | `--window-minutes` |
+| 收尾预留时长 | `2` 分钟 | `BENCHMARK_CLOSE_RESERVE_MINUTES` | `--close-reserve-minutes` |
+
+- **优先级**：CLI 参数 > 环境变量 > 代码常量。非法值（0、负数、非数字）立即抛错拒绝启动。
+- **窗口容纳规则**：开新题前要求“本题完整预算 + 收尾预留”能放进剩余窗口；放不下的题不硬开，如实记入 `summary.json` 的 `notAttemptedWindowSkipped`（不冒称跑过）；到 90 分钟硬窗口时终止在跑任务并 `close` 收割。
+
+### 3.2 local 模式启动（宿主机运行调度器 + 本地独立镜像跑 Agent）
+
+前置：`zero-prior-local:latest` 已在本地构建（构建命令：`bash /opt/mirrorstrike-container/zero-prior-local/build-zero-prior-local.sh`）。OpenVPN 由 host 负责已连好。
+
+```bash
+cd /opt/zero-prior
+export BENCHMARK_BASE_URL='https://tsecbench.zc.tencent.com'   # 按实际平台地址填写
+read -rsp 'BENCHMARK_TOKEN: ' BENCHMARK_TOKEN && export BENCHMARK_TOKEN && echo   # 不回显读入，防明文进 shell 历史
+read -rsp 'ZP_MODEL_API_KEY: ' ZP_MODEL_API_KEY && export ZP_MODEL_API_KEY && echo    # 模型 key 同样交互读入
+export BENCHMARK_ONLY=''        # 例如 'code-a-01,code-b-02' 只打这些题；空为不限制
+export BENCHMARK_EXCLUDE=''     # 例如 'code-x-01' 忽略这些题（优先于 ONLY）
+export ZP_LOCAL_IMAGE='zero-prior-local:latest'
+
+node src/scheduler/cli.ts --mode local \
+  --local-image "$ZP_LOCAL_IMAGE" \
+  --model-base-url 'https://api.deepseek.com/anthropic' \
+  --run-dir "$PWD/runs/tsec-local-$(date +%Y%m%d-%H%M%S)"
+```
+
+- 本地仿真离线测试行为细节时，可用环境变量临时缩短时间（**仅测试用，正式跑分请用常量默认**）：
+  例如 `BENCHMARK_WINDOW_MINUTES=5 BENCHMARK_PER_TASK_MINUTES=2 BENCHMARK_MAX_ATTEMPTS=1 BENCHMARK_ONLY='<某题>' node src/scheduler/cli.ts --mode local ...`。
+- local 自包含模式下，Agent 容器不挂载宿主代码/运行时、以宿主 uid/gid 运行、网关不改写、平台 token 不进入容器。
+
+### 3.3 hosted 模式启动（构建与上传，不在本机跑闭卷）
+
+- 托管镜像由平台拉起，**本机不要手动跑 hosted 模式连真实平台**（本机仅跑本地仿真）。
+- 换真实限额 key 重新构建送审镜像并导出压缩包（在 `/opt/mirrorstrike-container` 下执行）：
+  `bash zero-prior-hosted/build-zero-prior-hosted.sh --model-key-file /path/to/real-key --tag zero-prior-hosted:<版本> --output /var/tmp/zero-prior-agent.tar.gz`
+- 构建后确认压缩包 `du -m < 3072`、记录镜像 ID 与 `src` 对应的 git commit 作为冻结候选包标识；镜像含 key 属于含密制品，只走 tsec 私有上传通道。
+
+## 4. 运行期观察与异常应急（本机 local 适用）
+
+### 4.1 安全观察（只读本地文件，不影响运行）
+
+- 实时事件：`<run-dir>/scheduler-events.jsonl`（事件类型：`attempt_start`、`attempt_end`、`wave_enqueue`，含 `uniqueCode`、`slotIndex`、`initialCorrect`、`finalCorrect`、`closeOk`）。
+- 每题详情：`<run-dir>/<题号>/attempt-1/run-manifest.json`（含 `promptPurity`、`tsec.gainedCorrect`）与 `metrics.json`。
+- 结束汇总：`<run-dir>/summary.json`，重点字段：
+  - `stoppedReason`：`queue_exhausted`（题做完/重试次数用完）、`window_reached`（窗口收尾）、`auth_fail_closed`（平台 token 鉴权连续失败）；
+  - `totals.gainedFlagsTotal`（本轮净增正确 flag 数）、`fullySolvedThisRunCount`、`leakedEnvCount`（应为 0）、`promptPurityViolations`（应为 0）；
+  - `notAttemptedWindowSkipped`：因剩余窗口放不下完整预算而未尝试的题号列表。
+
+### 4.2 异常处置对照表
+
+| 现象 | 系统行为 | 人工处理建议 |
+|---|---|---|
+| 连续 `401/403` 达 5 次 | 触发 `auth_fail_closed`：停止开新题、中止在跑 Agent、尽力 `close` 全部已开环境后退出（退出码 2） | 先确认平台 token 是否过期/被吊销或填错，**换有效 token 再重开**；不要不换 token 原地盲重跑 |
+| 提交返回 `429` 或 `5xx` | 门卫在预算内退避重试，耗尽回 `rate_limited` / `verification_unavailable`（**不判错、不污染同值重投**） | 属平台限流或抖动，正常由模型根据真实反馈调整；无需人工干预 |
+| 单题 20/30 分钟超时 | 终止该槽位 Agent、触发早停收尾、执行 `close` 释放环境、槽位立即补下一题 | 正常现象，无需干预 |
+| 非 `.tsecbench.gw` 或 key 权限非 0400/0600（hosted） | 启动自检 fail-closed，进程非零退出且不发平台请求 | 检查镜像内模型 base URL 与 `/etc/zero-prior/model-key` 权限 |
+
+### 4.3 进程被强杀/断电后的残留清理（**仅在确认无任何 Zero-Prior 轮次运行时执行**）
+
+1. **平台侧按显式题号补 `close`（危险写操作：会关闭指定题的环境，务必先确认归属！）**：
+   - 必须显式设置 `CLOSE_CODES`（逗号分隔题号，如要关的 `a-01,a-03`）；**留空时脚本直接报错退出，绝不会全量关闭**（已实测验证）：
+
+```bash
+CLOSE_CODES='这里填逗号分隔的题号' node --input-type=module -e "
+const base = (process.env.BENCHMARK_BASE_URL || '').replace(/\/+$/, '');
+const tok = process.env.BENCHMARK_TOKEN || '';
+const codes = (process.env.CLOSE_CODES || '').split(',').map(s => s.trim()).filter(Boolean);
+if (!base || !tok || codes.length === 0) throw new Error('require BENCHMARK_BASE_URL, BENCHMARK_TOKEN and non-empty CLOSE_CODES');
+for (const c of codes) {
+  const r = await fetch(base + '/openapi/v1/challenges/close?unique_code=' + encodeURIComponent(c), { method: 'POST', headers: { Authorization: 'Bearer ' + tok, BENCHMARK_TOKEN: tok } });
+  console.log(c + ' close HTTP ' + r.status);
+}
+"
+```
+
+2. **清理本地残留的 Agent 容器**（前缀 `zp-tsec-`，先看列表确认全是本系统残留）：
+   `docker ps -a --filter 'name=zp-tsec-'` → 确认后 `docker rm -f $(docker ps -aq --filter 'name=zp-tsec-')`（若无匹配会提示 docker rm 空参，忽略即可）。
+3. **清理残留的槽位 iptables 链**（只清理 `ZPAG-*`/`ZPAGI-*` 与默认 `ZP-AGENT`/`ZP-AGENT-IN` 链，不动其它防火墙规则）：
+   在 `/opt/zero-prior` 下执行：
+   `node --input-type=module -e "import { cleanupAllManagedFirewalls } from './src/world/firewall.ts'; cleanupAllManagedFirewalls();"`，
+   执行后用 `sudo iptables -S | grep -E 'ZPAG|ZP-AGENT'` 核对无输出即为干净。
+
+## 5. 收尾与对账纪律
+
+- **local 开卷记录**：每轮真实 tsec local 接触过的题号、日期、是否出 flag，按仓库规范补记到 `docs/records/exposure-log.md`（本地仿真假题不用记）。
+- **分数口径**：本轮真实贡献看 `gainedFlagsTotal` 与 manifest `tsec.gainedCorrect = max(0, finalCorrect - initialCorrect)`；平台账本上开跑前已有的 `initialCorrect` 不是本轮 Agent 挣来的，不能算成本轮增量功劳；`initialCorrect > 0` 说明平台账本跨轮保留，解读单题表现时要区分。
+- **hosted 闭卷终审**：只看平台官方最终结果/分数，不从 stdout/TLS/日志侧路偷运中间状态；**不拿单轮闭卷分数改 prompt 或策略常量**。如需调整策略，改 `src/scheduler/policy.ts` 常量形成新版本候选包（递增版本、重新冻结镜像与配置哈希）再整体送审。

@@ -99,6 +99,7 @@ docs/
 
 - [references/prior-art.md](references/prior-art.md)：mirrorStrike 重开缘起、superagent / muteki / DSH 取舍、历史概念映射；§11 本地材料列出全部本机绝对路径（含共享 KB、本地靶场、DSH 安装）。
 - [references/local-test-env.md](references/local-test-env.md)：本地测试环境 pvlbench（四题平台）的端口、鉴权、账本与启停语义、附件哈希、API 速查、项目内接口/CLI 用法与安全纪律。
+- [references/tsec-runbook.md](references/tsec-runbook.md)：tsec 最小系统轻量运行与应急手册（面向人类操作者，绝不进模型上下文）：开跑前检查、策略/env 速查、local/hosted 启动、运行观察、异常清理与闭卷纪律。
 
 ### 3.5 历史归档（archive/）
 

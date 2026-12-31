@@ -17,6 +17,7 @@
 - **文档总地图**：[docs/README.md](docs/README.md)（`docs/` 已按 `spec/`、`records/`、`reports/`、`references/`、`archive/` 分类；含文档规范与旧路径迁移表）
 - **宪法 v2.0（7 条不变量）**：[docs/spec/00-charter.md](docs/spec/00-charter.md)
 - **接口契约 v1.2**：[docs/spec/01-operating-model.md](docs/spec/01-operating-model.md)
+- **tsec 运行与应急手册（轻量，面向人/运维查阅）**：[docs/references/tsec-runbook.md](docs/references/tsec-runbook.md)
 - **非人类视角与 Blackboard 运行时本体（最新思想与实现）**：[docs/records/nonhuman-perspective-and-blackboard-architecture.md](docs/records/nonhuman-perspective-and-blackboard-architecture.md)
 - **Local 独立镜像与调度策略基线（2026-12-31 用户指定）**：[复核与验证报告](docs/reports/local-image-and-policy-review-results.md)——local 自包含镜像 `zero-prior-local:latest` 仅存本地 Docker 不压缩（无 key 烘焙、网关直连、零宿主挂载自包含仿真通过）；调度策略集中于 [`src/scheduler/policy.ts`](src/scheduler/policy.ts)（默认 3 槽位 / 20m / 多 flag×1.5=30m / 最多 1 次 / 90m 窗口），支持环境变量测试覆盖与 `BENCHMARK_ONLY`/`BENCHMARK_EXCLUDE` 切片。
 - **tsec 最小系统（local / hosted，当前业务目标：tsec 拿高分）**：[设计方案](docs/spec/08-tsec-minimal-system.md)、[V1–V2 报告](docs/reports/v1-v2-tsec-minimal-system-results.md) 与 [A 专用镜像构建验收报告](docs/reports/a-hosted-image-build-results.md)（V1/V2 通过；专用 hosted 镜像在容器仓库新增构建、去 PG/Redis、零挂载仿真通过、压缩 2278MB < 3072MB；真实 tsec V3 与闭卷 V4 待批准）
