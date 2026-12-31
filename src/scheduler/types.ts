@@ -22,7 +22,11 @@ export interface TsecRunConfig {
   runMode: 'local' | 'hosted';
   slots: number;
   perTaskMinutes: number;
+  /** 多 flag 题（totalFlagCount>1）预算倍率（默认 1.5，来自 policy 常量/env）。 */
+  multiFlagBudgetMultiplier?: number;
   maxAttempts: number;
+  /** local 模式指定自包含独立镜像 tag（镜像内置 Node/DSH/Zero-Prior，不挂载宿主运行时）。 */
+  localImage?: string;
   windowMinutes: number;
   closeReserveMinutes: number;
   readyTimeoutSec: number;
@@ -63,6 +67,7 @@ export interface ExecutorInput {
   runMode: 'local' | 'hosted';
   targetEndpoints: string[];
   slotNetwork?: SlotNetworkSpec;
+  localImage?: string;
   dshBin?: string;
   signal?: AbortSignal;
 }
@@ -149,4 +154,6 @@ export interface TsecRunSummary {
     solvedByThisRun: boolean;
   }>;
   attempts: AttemptOutcome[];
+  /** 因剩余窗口不足以容纳本题完整预算而未尝试的题号（诚实记录不冒称已跑）。 */
+  notAttemptedWindowSkipped?: string[];
 }

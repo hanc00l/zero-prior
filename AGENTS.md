@@ -66,7 +66,7 @@
 
 ```bash
 wc -l AGENTS.md      # 必须 ≤ 200
-npm test             # node --test tests/（当前 111 个单测，均在 tests/unit/ 下）
+npm test             # node --test tests/（当前 117 个单测，均在 tests/unit/ 下）
 npm run typecheck    # tsc --noEmit（strict）
 npm run check        # typecheck + test + 文档链接 + 密钥/GT 明文扫描
 npm run oracle:gate  # 自然法则 Oracle 上岗夹具（2 阳性 + 6 阴性含 /proc 侧信道 + 故障/超时三态与零残留硬断言）
@@ -86,4 +86,4 @@ Git：本地分支 `v0.1.0`（发布，已含 P2-M1 收口）、`v0.1.0-test`（
 - **Human Bridge v0**：默认关闭（`bridge: false`）；显式开启时模型获得 `bridge_request` 工具（六类能力请求，非步骤审批），人通过 `node scripts/bridge.ts list|reply ...` 在 `runs/<id>/bridge-events.jsonl` 回复。第三方请求硬拒，不伪造人类回复。
 - **自我经验检索**：显式 `recall: true` 时提供 `recall` 工具供 Agent 只读检索本轮自身 session 轨迹；`fsPrimitives: true` 时提供 `read/write/edit`（无 `applyPatch`）。
 - **持久自我工作空间（Earned Prior 土壤）**：默认关闭；显式 `--memory-pool <name>` 时挂载 `state/self-workspace/<pool>`（0700）到容器 `/persist` 跨会话保留，池内只放 Agent 自写字节（锁与谱系外置），manifest `memory` 记录 pre/post 哈希与 `initiallyEmpty`（分析与统计须区分原生起步轮与继承轮）。结果见 [self-memory-persistence-results.md](docs/reports/self-memory-persistence-results.md)。
-- 思想记录见 [nonhuman-perspective-and-blackboard-architecture.md](docs/records/nonhuman-perspective-and-blackboard-architecture.md)。同日稍后用户重聚焦 **tsec 拿高分**为当前业务目标（P2-M4 主线；P2-M3 对照仍暂缓），最小系统（local/hosted）方案见 [08](docs/spec/08-tsec-minimal-system.md)：用户随后批准执行 V1–V2 并同意推荐，现已完成 `src/scheduler/`、多槽位防火墙与门卫改造、hosted 初始环境内存凭据擦除，V1（109 单测）与 V2（本地多槽位 Docker 与 hosted 容器仿真）全部通过（见 [报告](docs/reports/v1-v2-tsec-minimal-system-results.md)）；A 专用镜像打包已完成（在 `/opt/mirrorstrike-container` 新增专用 Dockerfile/脚本，原镜像与原文件未动；压缩 2278MB < 3072MB，零挂载仿真通过，烘入测试 key，见 [A 报告](docs/reports/a-hosted-image-build-results.md)）；**真实 tsec V3、换真实 key 重建送审包与闭卷 V4 仍待专项批准，未连真实 tsec、未推发布分支**。
+- 思想记录见 [nonhuman-perspective-and-blackboard-architecture.md](docs/records/nonhuman-perspective-and-blackboard-architecture.md)。同日稍后用户重聚焦 **tsec 拿高分**为当前业务目标（P2-M4 主线；P2-M3 对照仍暂缓），最小系统（local/hosted）方案见 [08](docs/spec/08-tsec-minimal-system.md)：用户随后批准执行 V1–V2 并同意推荐，现已完成 `src/scheduler/`、多槽位防火墙与门卫改造、hosted 初始环境内存凭据擦除，V1（109 单测）与 V2（本地多槽位 Docker 与 hosted 容器仿真）全部通过（见 [报告](docs/reports/v1-v2-tsec-minimal-system-results.md)）；A 专用镜像打包已完成（在 `/opt/mirrorstrike-container` 新增专用 Dockerfile/脚本，原镜像与原文件未动；压缩 2278MB < 3072MB，零挂载仿真通过，烘入测试 key，见 [A 报告](docs/reports/a-hosted-image-build-results.md)）；随后完成 local 独立镜像 `zero-prior-local:latest`（仅存本地 Docker 不压缩，自包含无 key）与策略常量收敛（`src/scheduler/policy.ts`：3 槽位/20m/多flag×1.5/1次/90m，env 可覆盖），117 单测与 local 镜像仿真通过（见 [报告](docs/reports/local-image-and-policy-review-results.md)）；**真实 tsec V3、换真实 key 重建送审包与闭卷 V4 仍待专项批准，未连真实 tsec、未推发布分支**。

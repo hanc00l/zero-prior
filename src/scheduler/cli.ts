@@ -7,7 +7,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { LocalLabTarget } from '../targets/local-lab.ts';
 import { rewriteGatewayUrl, assertHostedGatewayUrl } from '../contract/gateway-url.ts';
-import { parseCodeList } from './core.ts';
+import { resolvePolicyFromEnv } from './policy.ts';
 import { runTsecBenchmark } from './runner.ts';
 import { runLocalExecutor } from './executor-local.ts';
 import { runHostedExecutor } from './executor-hosted.ts';
@@ -98,16 +98,19 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
   const defaultRunRoot = mode === 'hosted' ? path.join('/tmp', 'zp-tsec-runs', runId) : path.join(ROOT, 'runs', 'tsec-' + runId);
   const runRootDir = argValue(argv, '--run-dir') ?? defaultRunRoot;
 
+  const policy = resolvePolicyFromEnv(process.env);
+  const localImage = argValue(argv, '--local-image') ?? process.env.ZP_LOCAL_IMAGE;
   const config: TsecRunConfig = {
     runId, runMode: mode,
-    slots: Math.round(numArg(argValue(argv, '--slots') ?? process.env.BENCHMARK_SLOTS, 3)),
-    perTaskMinutes: numArg(argValue(argv, '--per-task-minutes') ?? process.env.BENCHMARK_PER_TASK_MINUTES, 25),
-    maxAttempts: Math.round(numArg(argValue(argv, '--max-attempts') ?? process.env.BENCHMARK_MAX_ATTEMPTS, 2)),
-    windowMinutes: numArg(argValue(argv, '--window-minutes') ?? process.env.BENCHMARK_WINDOW_MINUTES, 480),
-    closeReserveMinutes: numArg(argValue(argv, '--close-reserve-minutes') ?? process.env.BENCHMARK_CLOSE_RESERVE_MINUTES, 3),
-    readyTimeoutSec: Math.round(numArg(argValue(argv, '--ready-timeout-sec') ?? process.env.BENCHMARK_READY_TIMEOUT_SEC, 90)),
-    only: parseCodeList(argValue(argv, '--only') ?? process.env.BENCHMARK_ONLY),
-    exclude: parseCodeList(argValue(argv, '--exclude') ?? process.env.BENCHMARK_EXCLUDE),
+    slots: Math.round(numArg(argValue(argv, '--slots'), policy.slots)),
+    perTaskMinutes: numArg(argValue(argv, '--per-task-minutes'), policy.perTaskMinutes),
+    multiFlagBudgetMultiplier: numArg(argValue(argv, '--multi-flag-multiplier'), policy.multiFlagBudgetMultiplier),
+    maxAttempts: Math.round(numArg(argValue(argv, '--max-attempts'), policy.maxAttempts)),
+    windowMinutes: numArg(argValue(argv, '--window-minutes'), policy.windowMinutes),
+    closeReserveMinutes: numArg(argValue(argv, '--close-reserve-minutes'), policy.closeReserveMinutes),
+    readyTimeoutSec: Math.round(numArg(argValue(argv, '--ready-timeout-sec'), policy.readyTimeoutSec)),
+    only: argValue(argv, '--only') !== undefined ? argValue(argv, '--only')!.split(',').map((s) => s.trim()).filter(Boolean) : policy.only,
+    exclude: argValue(argv, '--exclude') !== undefined ? argValue(argv, '--exclude')!.split(',').map((s) => s.trim()).filter(Boolean) : policy.exclude,
     rejectDedupe: !argv.includes('--no-reject-dedupe'),
     submitRetryBudgetMs: 24_000,
     capabilities: { fsPrimitives: !argv.includes('--no-fs-primitives'), recall: !argv.includes('--no-recall') },
@@ -118,6 +121,7 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
       baseUrl: modelBaseUrl,
     },
     modelApiKey, platformBaseUrl, platformToken, runRootDir,
+    ...(localImage ? { localImage } : {}),
   };
 
   const factory = makeLocalLabClientFactory(platformBaseUrl, platformToken);

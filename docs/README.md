@@ -91,6 +91,7 @@ docs/
 | [reports/self-memory-persistence-results.md](reports/self-memory-persistence-results.md) | 持久自我工作空间（Earned Prior 土壤）实现报告 | 跨会话自记忆 `/persist`、池隔离/互斥/哈希谱系、零 host 文件入土；84 单测 + 跨三轮 Docker 离线探针验证通过 |
 | [reports/v1-v2-tsec-minimal-system-results.md](reports/v1-v2-tsec-minimal-system-results.md) | tsec 最小系统 V1–V2 实施与仿真验证报告 | 109 单测、`SubmitServer`/防火墙/hosted 网关最小改造、local 多槽位 Docker 与 hosted 容器 entrypoint 仿真全绿、初始 env 栈秘密擦除与 derive 原生 zstd 修复；未连真实 tsec |
 | [reports/a-hosted-image-build-results.md](reports/a-hosted-image-build-results.md) | A 切片：Zero-Prior 专用 hosted all-in-one 镜像构建与验收报告 | 在容器仓库新增专用 Dockerfile（去 PG/Redis/pi-agent/ms 物料、Node26/DSH/BuildKit 0400 key），镜像构建与零挂载仿真通过，压缩包 2278MB < 3072MB；原镜像与原 Dockerfile 未动；未连真实 tsec |
+| [reports/local-image-and-policy-review-results.md](reports/local-image-and-policy-review-results.md) | Local 独立镜像与调度策略复核报告（含 RUNBOOK 取舍分析） | local 独立镜像仅存本地 Docker 不压缩、零挂载自包含仿真通过；策略常量 3/20m/多flag×1.5/1次/90m 集中 policy.ts 并支持 env 覆盖，窗口按题预算判断防 Brief 时间虚标，only/exclude 对齐 mirrorStrike；117 单测全绿 |
 | [reports/p2-m1-m2-p0-p1-remediation.md](reports/p2-m1-m2-p0-p1-remediation.md) | P0/P1 修复闭环报告 | 门卫三态与重投恢复、自然法则防 /proc 侧信道与超时零残留加固、派生产物脱敏、manifest/run-config v1.2、互斥锁、Report-as-Code；62 测试与 12 项 Oracle gate 全过；未跑 Agent 实验 |
 | [reports/p2-m1-m2-audit-and-philosophy-review.md](reports/p2-m1-m2-audit-and-philosophy-review.md) | P2-M1～M2 独立审核与思想研究 | 异模型只读审查（代码/契约/日志机器对账）：A 类红线问题（判分器异常判错、KB 题解污染、flag 落盘日志、Spec Gate）、B 类契约/工程缺口、C 类构念效度；Zero-Prior 思想再探讨与分层修复方案（代码未改，待批准） |
 

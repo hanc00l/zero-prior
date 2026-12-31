@@ -9,6 +9,7 @@ import { deriveRunMetrics, sha256Hex } from '../metrics/derive.ts';
 import { checkPromptPurity } from '../contract/purity.ts';
 import { buildTsecBrief, assertTsecBriefPurity } from './brief.ts';
 import { computeGainedCorrect, resolveAttachmentDownloadUrl } from './core.ts';
+import { taskBudgetMinutes, TSEC_POLICY_DEFAULTS } from './policy.ts';
 import type { AttemptOutcome, AttemptStatus, SchedulerDeps, TsecRunConfig } from './types.ts';
 
 export interface AttemptContext {
@@ -153,8 +154,9 @@ export async function runSingleAttempt(ctx: AttemptContext): Promise<AttemptOutc
   }
 
   // 5. 构造 Brief 并启动本题专属 SubmitServer（每尝试一个独立实例，跑完即销毁，状态零残留）。
+  const budgetMin = taskBudgetMinutes(config.perTaskMinutes, totalFlagCount, config.multiFlagBudgetMultiplier ?? TSEC_POLICY_DEFAULTS.multiFlagBudgetMultiplier);
   const brief = buildTsecBrief({
-    totalFlagCount, initialCorrect, minutes: config.perTaskMinutes, scopeEndpoints,
+    totalFlagCount, initialCorrect, minutes: budgetMin, scopeEndpoints,
     description: chInfo.description ?? poolItem.description,
     attachmentNames: downloadedMeta.map((d) => d.name),
   });
@@ -189,12 +191,13 @@ export async function runSingleAttempt(ctx: AttemptContext): Promise<AttemptOutc
       runId: config.runId, uniqueCode: code, attempt: attemptNo, slotIndex,
       workspaceDir, dshHome, taskRunDir, brief,
       submitUrl, submitToken: subInfo.token,
-      maxMs: Math.round(config.perTaskMinutes * 60_000),
+      maxMs: Math.round(budgetMin * 60_000),
       modelBaseUrl: config.model.baseUrl, modelApiKey: config.modelApiKey,
       modelProvider: config.model.provider, modelId: config.model.model, modelReasoning: config.model.reasoningEffort,
       capabilities: config.capabilities, runMode: config.runMode,
       targetEndpoints: scopeEndpoints,
       slotNetwork: config.runMode === 'local' ? { slotId: 's' + slotIndex, containerIp: '172.32.0.' + (20 + slotIndex), submitPort: subInfo.port } : undefined,
+      localImage: config.localImage,
       dshBin: process.env.ZP_DSH_BIN,
       signal: ctx.signal,
     });

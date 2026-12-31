@@ -161,6 +161,8 @@
 
 #### （1）外置运行参数（RunConfig / CLI / 环境变量映射，不含秘密）
 
+> **默认值更新注记（2026-12-31 用户指定最新策略）**：下表原 25m/2 次/480m 等旧草案默认值已由 `src/scheduler/policy.ts` 的 `TSEC_POLICY_DEFAULTS` 统一取代，最新默认为 **`slots=3`、`perTaskMinutes=20`、`multiFlagBudgetMultiplier=1.5`（多 flag 30m）、`maxAttempts=1`、`windowMinutes=90`**，并支持环境变量与 CLI 测试覆盖、窗口按本题预算判断能否容纳（详见 [复核报告](../reports/local-image-and-policy-review-results.md)）。下表保留原设计参考。
+
 | 参数 | 默认值建议 | 来源与约束 |
 |---|---|---|
 | `mode` | `'local'` 或 `'hosted'` | local CLI 显式 `--mode local`；hosted 镜像内固定 `'hosted'` |

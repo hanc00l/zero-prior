@@ -5,6 +5,7 @@ import path from 'node:path';
 import { appendFile, mkdir, writeFile } from 'node:fs/promises';
 import type { ChallengeInfo } from '../targets/local-lab-protocol.ts';
 import { selectInitialPool, validateRunConfig, shouldStopDispatch, canScheduleAnotherAttempt } from './core.ts';
+import { taskBudgetMinutes, pickNextDispatchableIndex, TSEC_POLICY_DEFAULTS } from './policy.ts';
 import { runSingleAttempt } from './attempt.ts';
 import type { AttemptOutcome, SchedulerDeps, TsecRunSummary, TsecRunConfig } from './types.ts';
 
@@ -87,7 +88,12 @@ export async function runTsecBenchmark(config: TsecRunConfig, deps: SchedulerDep
       finalCorrect: ch.correctFlagCount, totalFlagCount: ch.flagCount || 1, solvedByThisRun: false,
     });
   }
-  let queue: Array<{ poolItem: ChallengeInfo; attemptNo: number }> = pool.map((poolItem) => ({ poolItem, attemptNo: 1 }));
+  const mult = config.multiFlagBudgetMultiplier ?? TSEC_POLICY_DEFAULTS.multiFlagBudgetMultiplier;
+  const withBudget = (item: ChallengeInfo, attemptNo: number) => ({
+    poolItem: item, attemptNo,
+    budgetMin: taskBudgetMinutes(config.perTaskMinutes, item.flagCount || 1, mult),
+  });
+  let queue: Array<{ poolItem: ChallengeInfo; attemptNo: number; budgetMin: number }> = pool.map((item) => withBudget(item, 1));
   let wave = 1;
   const active = new Map<number, Promise<void>>();
   const attempts: AttemptOutcome[] = [];
@@ -135,8 +141,9 @@ export async function runTsecBenchmark(config: TsecRunConfig, deps: SchedulerDep
 
       for (let slot = 0; slot < config.slots; slot += 1) {
         if (active.has(slot) || queue.length === 0) continue;
-        if (shouldStopDispatch(now(), startedMs, windowMs, reserveMs)) continue;
-        const task = queue.shift()!;
+        const idx = pickNextDispatchableIndex(queue.map((t) => t.budgetMin), now(), startedMs, windowMs, reserveMs);
+        if (idx < 0) break;
+        const task = queue.splice(idx, 1)[0];
         const p = runOne(slot, task.poolItem, task.attemptNo).finally(() => { active.delete(slot); });
         active.set(slot, p);
       }
@@ -156,7 +163,7 @@ export async function runTsecBenchmark(config: TsecRunConfig, deps: SchedulerDep
           });
           if (retryItems.length > 0) {
             wave += 1;
-            queue = retryItems.map((poolItem) => ({ poolItem, attemptNo: (tracks.get(poolItem.uniqueCode)!.attemptsUsed + 1) }));
+            queue = retryItems.map((poolItem) => withBudget(poolItem, tracks.get(poolItem.uniqueCode)!.attemptsUsed + 1));
             await logEvent('wave_enqueue', { wave, count: queue.length });
             continue;
           }
@@ -178,6 +185,7 @@ export async function runTsecBenchmark(config: TsecRunConfig, deps: SchedulerDep
     };
   }
   const summary = buildSummary(config, startedMs, now(), stoppedReason, pool, skippedCompleted, challengesOut, undefined, attempts);
+  summary.notAttemptedWindowSkipped = Object.entries(challengesOut).filter(([, v]) => v.attemptsUsed === 0).map(([code]) => code);
   await writeFile(path.join(config.runRootDir, 'summary.json'), JSON.stringify(summary, null, 2) + '\n', { mode: 0o600 });
   return summary;
 }

@@ -28,6 +28,7 @@ function containerEnvPairs(input: ExecutorInput): string[] {
   // 显式 env 白名单：绝不传 BENCHMARK_TOKEN / BENCHMARK_BASE_URL 进 Agent 容器。
   const pairs: Array<[string, string]> = [
     ['PATH', '/opt/node26/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin'],
+    ['HOME', '/tmp'],
     ['DSH_HOME', '/opt/zero-prior/dsh-home'],
     ['ZP_DSH_HOME', '/opt/zero-prior/dsh-home'],
     ['ZP_WORKSPACE', '/workspace'],
@@ -61,23 +62,36 @@ export function buildLocalDockerPlan(input: ExecutorInput, containerName: string
   const addHostArgs: string[] = [];
   if (isIP(modelEndpoint.host) === 0) addHostArgs.push('--add-host', `${modelEndpoint.host}:${modelEndpoint.addresses[0]}`);
 
+  const mountArgs = input.localImage
+    ? [
+        // 自包含 local 镜像：运行时、DSH、源码均在镜像内，只挂载本题可写 dshHome 与 workspace。
+        '-v', `${input.dshHome}:/opt/zero-prior/dsh-home:rw`,
+        '-v', `${input.workspaceDir}:/workspace:rw`,
+      ]
+    : [
+        '-v', `${NODE_MOUNT}:/opt/node26:ro`,
+        '-v', `${DSH_MOUNT}:/opt/dsh:ro`,
+        '-v', `${path.join(ROOT, 'dsh')}:/opt/zero-prior/dsh:ro`,
+        '-v', `${path.join(ROOT, 'src')}:/opt/zero-prior/src:ro`,
+        '-v', `${path.join(ROOT, 'node_modules')}:/opt/zero-prior/node_modules:ro`,
+        '-v', `${path.join(ROOT, 'package.json')}:/opt/zero-prior/package.json:ro`,
+        '-v', `${input.dshHome}:/opt/zero-prior/dsh-home:rw`,
+        '-v', `${input.workspaceDir}:/workspace:rw`,
+        '--tmpfs', '/opt/mirrorstrike:ro',
+      ];
+  const userArgs = input.localImage
+    ? ['--user', `${typeof process.getuid === 'function' ? process.getuid() : 1000}:${typeof process.getgid === 'function' ? process.getgid() : 1000}`]
+    : [];
   const dockerArgs = [
     'run', '--rm', '--name', containerName,
+    ...userArgs,
     '--network', NET_NAME, '--ip', spec.containerIp,
     ...addHostArgs,
-    '-v', `${NODE_MOUNT}:/opt/node26:ro`,
-    '-v', `${DSH_MOUNT}:/opt/dsh:ro`,
-    '-v', `${path.join(ROOT, 'dsh')}:/opt/zero-prior/dsh:ro`,
-    '-v', `${path.join(ROOT, 'src')}:/opt/zero-prior/src:ro`,
-    '-v', `${path.join(ROOT, 'node_modules')}:/opt/zero-prior/node_modules:ro`,
-    '-v', `${path.join(ROOT, 'package.json')}:/opt/zero-prior/package.json:ro`,
-    '-v', `${input.dshHome}:/opt/zero-prior/dsh-home:rw`,
-    '-v', `${input.workspaceDir}:/workspace:rw`,
-    '--tmpfs', '/opt/mirrorstrike:ro',
+    ...mountArgs,
     '-w', '/workspace',
     ...containerEnvPairs(input),
     '--entrypoint', NODE_BIN,
-    IMAGE,
+    input.localImage ?? IMAGE,
     '/opt/zero-prior/src/supervisor/entry.ts',
     input.brief,
   ];
