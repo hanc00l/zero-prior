@@ -86,4 +86,4 @@ Git：本地分支 `v0.1.0`（发布，已含 P2-M1 收口）、`v0.1.0-test`（
 - **Human Bridge v0**：默认关闭（`bridge: false`）；显式开启时模型获得 `bridge_request` 工具（六类能力请求，非步骤审批），人通过 `node scripts/bridge.ts list|reply ...` 在 `runs/<id>/bridge-events.jsonl` 回复。第三方请求硬拒，不伪造人类回复。
 - **自我经验检索**：显式 `recall: true` 时提供 `recall` 工具供 Agent 只读检索本轮自身 session 轨迹；`fsPrimitives: true` 时提供 `read/write/edit`（无 `applyPatch`）。
 - **持久自我工作空间（Earned Prior 土壤）**：默认关闭；显式 `--memory-pool <name>` 时挂载 `state/self-workspace/<pool>`（0700）到容器 `/persist` 跨会话保留，池内只放 Agent 自写字节（锁与谱系外置），manifest `memory` 记录 pre/post 哈希与 `initiallyEmpty`（分析与统计须区分原生起步轮与继承轮）。结果见 [self-memory-persistence-results.md](docs/reports/self-memory-persistence-results.md)。
-- 思想记录见 [nonhuman-perspective-and-blackboard-architecture.md](docs/records/nonhuman-perspective-and-blackboard-architecture.md)。
+- 思想记录见 [nonhuman-perspective-and-blackboard-architecture.md](docs/records/nonhuman-perspective-and-blackboard-architecture.md)。同日稍后用户重聚焦 **tsec 拿高分**为当前业务目标（P2-M4 主线；P2-M3 对照仍暂缓），最小系统（local/hosted）设计草案见 [08-tsec-minimal-system.md](docs/spec/08-tsec-minimal-system.md)（实施与验证待批准，未改运行代码）。

@@ -18,6 +18,7 @@
 - **宪法 v2.0（7 条不变量）**：[docs/spec/00-charter.md](docs/spec/00-charter.md)
 - **接口契约 v1.2**：[docs/spec/01-operating-model.md](docs/spec/01-operating-model.md)
 - **非人类视角与 Blackboard 运行时本体（最新思想与实现）**：[docs/records/nonhuman-perspective-and-blackboard-architecture.md](docs/records/nonhuman-perspective-and-blackboard-architecture.md)
+- **tsec 最小系统（local / hosted）设计草案（当前业务目标：tsec 拿高分）**：[docs/spec/08-tsec-minimal-system.md](docs/spec/08-tsec-minimal-system.md)（先框架后验证；实施与验证待批准）
 - **工程组织与架构（目录/配置收敛依据）**：[docs/spec/04-project-layout.md](docs/spec/04-project-layout.md)
 - **第一阶段总结与第二阶段构想（主复盘文档）**：[docs/records/phase1-retrospective-and-future.md](docs/records/phase1-retrospective-and-future.md)
 - **Phase 2 路线图**：[docs/spec/03-roadmap.md](docs/spec/03-roadmap.md)

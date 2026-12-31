@@ -16,7 +16,8 @@ docs/
 │   ├── 04-project-layout.md             # 工程组织与架构（P2-M1 实施依据）
 │   ├── 05-p2-m2-research-plan.md        # P2-M2 研究方案（真实靶场版）
 │   ├── 06-p2-m3-plan.md                 # P2-M3 受控对照方案草案（含 P2-M4 前置评估；暂缓/待批准）
-│   └── 07-paradigm-I-blackboard-zero.md # 范式 I（Blackboard-Zero）研究设计蓝图（用户选定方向；实验待批）
+│   ├── 07-paradigm-I-blackboard-zero.md # 范式 I（Blackboard-Zero）研究设计蓝图（用户选定方向；实验待批）
+│   └── 08-tsec-minimal-system.md      # tsec 最小系统（local/hosted）理念与框架设计（草案；实施与验证待批准）
 ├── records/                             # 非规范记录（可追加更新）
 │   ├── phase1-retrospective-and-future.md  # 第一阶段总结、审计与 Phase 2 构想
 │   ├── exposure-log.md                  # 本地题接触记录（防过拟合）
@@ -56,6 +57,7 @@ docs/
 | [spec/05-p2-m2-research-plan.md](spec/05-p2-m2-research-plan.md) | P2-M2 方案（v0.2，已执行） | 真实靶场版：pvlbench 批次与运维、Model Prior Atlas、H4 消融、自发分工观察、暴露限制；**不自建题池** |
 | [spec/07-paradigm-I-blackboard-zero.md](spec/07-paradigm-I-blackboard-zero.md) | 范式 I 研究设计蓝图（方向已选定，实验待专项批准） | Blackboard-Zero 环境纯化（include 白名单/零 KB）、去记忆化题源约束、P0/P1/P2 纯动力学三臂、盲标指标与 Report-as-Code |
 | [spec/06-p2-m3-plan.md](spec/06-p2-m3-plan.md) | P2-M3 方案（草案；暂缓/待批准） | mirrorStrike 受控对照设计、就绪度、任务集限制（无未见留出）、P2-M4 前置评估与审批点；用户 2026-12-31 指示暂不进行下一阶段对比试验 |
+| [spec/08-tsec-minimal-system.md](spec/08-tsec-minimal-system.md) | tsec 最小系统设计草案（待批准实施与验证） | 面向 tsec 拿高分（P2-M4 主线重聚焦）：平台原生契约 vs mirrorStrike 私有策略区分、单点持密拓扑、local 子容器 / hosted 直跑双后端、极简无难度槽位/波次调度、纯动力学 Brief、V1–V4 分阶段验证 |
 
 ### 3.2 非规范记录（records/）
 
