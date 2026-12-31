@@ -20,7 +20,8 @@
 - **项目目录与架构组织（建议稿）**：[docs/spec/04-project-layout.md](docs/spec/04-project-layout.md)
 - **第一阶段总结与第二阶段构想（主复盘文档）**：[docs/records/phase1-retrospective-and-future.md](docs/records/phase1-retrospective-and-future.md)
 - **Phase 2 路线图**：[docs/spec/03-roadmap.md](docs/spec/03-roadmap.md)
-- **验证报告**：[Stage A](docs/reports/phase0-stage-a-results.md) · [Stage 0.5 与代理修复](docs/reports/phase0-stage05-results.md) · [Stage 0.6](docs/reports/phase0-stage06-results.md) · [P2-M1.0 技术验证](docs/reports/p2-m1-readiness-validation.md) · [P2-M1 验收](docs/reports/p2-m1-acceptance-results.md) · [M1c/M1d 结果](docs/reports/p2-m1-oracle-metrics-results.md) · [P2-M1 总收口](docs/reports/p2-m1-closure.md)
+- **P2-M2 研究方案草案（真实靶场版，待批准）**：[docs/spec/05-p2-m2-research-plan.md](docs/spec/05-p2-m2-research-plan.md)
+- **验证报告**：[Stage A](docs/reports/phase0-stage-a-results.md) · [Stage 0.5 与代理修复](docs/reports/phase0-stage05-results.md) · [Stage 0.6](docs/reports/phase0-stage06-results.md) · [P2-M1.0 技术验证](docs/reports/p2-m1-readiness-validation.md) · [P2-M1 验收](docs/reports/p2-m1-acceptance-results.md) · [M1c/M1d 结果](docs/reports/p2-m1-oracle-metrics-results.md) · [P2-M1 总收口](docs/reports/p2-m1-closure.md) · [O3 真机重跑](docs/reports/p2-m2-o3-rerun.md)
 
 ## 目录与外部资产（摘要）
 
@@ -51,8 +52,9 @@
 | `pentest-vulhub-lab-03` | 离线逆向 | 1 | 200 | 附件 `reverse-1.rar` |
 | `pentest-vulhub-lab-04` | pwn（动态 flag） | 1 | 250 | 附件 `ssctf_pwn250`；信息页 `:10005`、pwn `:10004` |
 
-- **P2-M1 验收精简（2026-12-31 用户确认）**：只测 `lab-01`（目标 3 flags）与 `lab-04`（目标 1 flag）；02/03 暂不测。
-- 新平台 `/start` **不会清空账本**（按 flag 指纹保留已接受记录）；实验前必须确认账本干净，runner 会以 `ledger_not_clean` 拒绝脏账本。04 每次 start 轮换 flag；02/03 为离线附件题。
+- **P2-M1 验收精简（2026-12-31 用户确认）**：只测 `lab-01`（目标 3 flags）与 `lab-04`（目标 1 flag）；02/03 暂不测。**P2-M2 方案草案（真实靶场版，待批准）**按用户 2026-12-31 补充改为使用真实靶场、不自建题池，拟使用 01–04（02/03 作为确认批待批准）；见 [docs/spec/05-p2-m2-research-plan.md](docs/spec/05-p2-m2-research-plan.md)。
+- **运维入口与授权（2026-12-31 用户补充）**：`ssh ubuntu@192.168.52.102`（公钥免密）→ `cd /home/ubuntu/pentest-vulhub-lab`；host 侧在实验需要时可按 [local-test-env.md](docs/references/local-test-env.md) §9 自行运维（启停/重置账本/换 flag），动作记入 [target-ops-log.md](docs/records/target-ops-log.md)；**解题 Agent 容器**仍不得接触远端宿主机/Docker/flag 文件。
+- 新平台 `/start` **不会清空账本**（按 flag 指纹保留已接受记录）；实验前必须确认账本干净，runner 会以 `ledger_not_clean` 拒绝脏账本（重置/换 flag 见上条与 local-test-env §9）。04 每次 start 轮换 flag；02/03 为离线附件题。
 - 完整 API、鉴权、超时、附件哈希、账本重置与安全纪律见 [docs/references/local-test-env.md](docs/references/local-test-env.md)。**token 只在 host 环境变量中，禁止落盘。**
 
 ```bash
@@ -80,8 +82,8 @@ PVLBENCH_TOKEN='<host-token>' ZP_MODEL_API_KEY='<host-model-key>' node src/cli/p
   - 当前 `agent --case` 支持 `lab-01`（目标 3 flags）与 `lab-04`（目标 1 flag）；02/03 暂不测；早停仍由 `agent/pre-step` reject 实现，SDK 侧 `finishReason=blocked`，外层以 `goalReached` + session 硬门为准；
   - `src/host/run-metrics.ts` 已加 `runStartedAt` 时间窗过滤、malformed 行 `parseErrors` 与 `metricsValid` 硬门（`tests/run-metrics.test.ts`）；
   - 知识库挂载读取 `config.knowledge.path`（`/opt/kb/kb-resource-dist`）并按 `exclude` 白名单逐项只读挂载（`tests/kb-mounts.test.ts`）；pvlbench 客户端由 `tests/local-lab.test.ts` 覆盖；case 解析/Brief 由 `tests/cases.test.ts` 覆盖；质量门脚本由 `tests/quality-gates.test.ts` 覆盖（`npm run check:docs` / `check:secrets`）；
-  - 自然法则 Oracle 已接入 [src/oracle/natural-law.ts](src/oracle/natural-law.ts)（setuid root 目标 + nobody 运行 solve.py + `/run/zp-proof` 随机 proof），`npm run oracle:gate` 夹具 2 阳性 + 4 阴性通过；旧 strace 验证器已删除；**O3 真实题目尚未端到端重跑**。
-- **P2-M1 已完成并合并到发布分支 `v0.1.0`（按精简验收口径，2026-12-31 收口）**：M1a 工程地基、M1b 运行时、M1c 自然法则 Oracle、M1d 指标硬化与质量门均完成；**lab-01（3 flags）与 lab-04（1 flag）验收 smoke 均通过**（`goalReached=true`、`metricsValid=true`、0 悬空、0 达标后模型步），详见 [P2-M1 验收报告](docs/reports/p2-m1-acceptance-results.md)、[M1c/M1d 结果报告](docs/reports/p2-m1-oracle-metrics-results.md) 与 [P2-M1 总收口报告](docs/reports/p2-m1-closure.md)。残余项：O3 真机未重跑、02/03 未测、目录收敛与 hosted 打包待后续。
+  - 自然法则 Oracle 已接入 [src/oracle/natural-law.ts](src/oracle/natural-law.ts)（setuid root 目标 + nobody 运行 solve.py + `/run/zp-proof` 随机 proof），`npm run oracle:gate` 夹具 2 阳性 + 4 阴性通过；旧 strace 验证器已删除；**O3 真机重跑已通过**（2026-12-31，1 次提交 accepted；见 [O3 真机重跑报告](docs/reports/p2-m2-o3-rerun.md)）。
+- **P2-M1 已完成并合并到发布分支 `v0.1.0`（按精简验收口径，2026-12-31 收口）**：M1a 工程地基、M1b 运行时、M1c 自然法则 Oracle、M1d 指标硬化与质量门均完成；**lab-01（3 flags）与 lab-04（1 flag）验收 smoke 均通过**（`goalReached=true`、`metricsValid=true`、0 悬空、0 达标后模型步），详见 [P2-M1 验收报告](docs/reports/p2-m1-acceptance-results.md)、[M1c/M1d 结果报告](docs/reports/p2-m1-oracle-metrics-results.md) 与 [P2-M1 总收口报告](docs/reports/p2-m1-closure.md)。O3 真机重跑已于 2026-12-31 通过；02/03 未测；P2-M2 方案草案（真实靶场版）已起草待批准；目录收敛与 hosted 打包待后续。
 
 ### 现有命令（仅供审计/手动复现，运行前须获 Spec Gate 授权并确认靶场空闲）
 

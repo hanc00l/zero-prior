@@ -13,10 +13,12 @@ docs/
 │   ├── 01-operating-model.md            # L2 接口契约 v1.1
 │   ├── 02-human-bridge.md               # L1 原则补充 + 远期愿景
 │   ├── 03-roadmap.md                    # Phase 2 路线图与验收门
-│   └── 04-project-layout.md             # 工程组织与架构（P2-M1 实施依据）
+│   ├── 04-project-layout.md             # 工程组织与架构（P2-M1 实施依据）
+│   └── 05-p2-m2-research-plan.md        # P2-M2 研究方案草案（真实靶场版，待批准）
 ├── records/                             # 非规范记录（可追加更新）
 │   ├── phase1-retrospective-and-future.md  # 第一阶段总结、审计与 Phase 2 构想
-│   └── exposure-log.md                  # 本地题接触记录（防过拟合）
+│   ├── exposure-log.md                  # 本地题接触记录（防过拟合）
+│   └── target-ops-log.md                # 本地靶场运维记录（启停/重置/换 flag；不含凭据）
 ├── reports/                             # 实证报告（只增不改；勘误写文首）
 │   ├── phase0-stage-a-results.md        # Stage A（用例 1/2 首轮）
 │   ├── phase0-stage05-results.md        # Stage 0.5 与代理修复
@@ -47,11 +49,13 @@ docs/
 | [spec/02-human-bridge.md](spec/02-human-bridge.md) | L1 原则补充 + 远期愿景 | Human Bridge 六能力、协议与物理动作愿景、Phase 0 关闭与第三方红线边界 |
 | [spec/03-roadmap.md](spec/03-roadmap.md) | Phase 2 路线图 | P2-M0～M4 里程碑、退出验收门、tsec 双形态既定约束、不做清单 |
 | [spec/04-project-layout.md](spec/04-project-layout.md) | 工程组织与架构 | 仓库边界、推荐目录与模块分层、质量门、KB 外置、现有→目标迁移映射；P2-M1 已按此实施 M1a/M1b |
+| [spec/05-p2-m2-research-plan.md](spec/05-p2-m2-research-plan.md) | P2-M2 方案（草案 v0.2，待批准） | 真实靶场版：pvlbench 批次与运维、Model Prior Atlas、H4 消融、自发分工观察、暴露限制；**不自建题池** |
 
 ### 3.2 非规范记录（records/）
 
 - [records/phase1-retrospective-and-future.md](records/phase1-retrospective-and-future.md)：第一阶段全量复盘、实验台账（含作废轮）、代码/文档审计、**六个新思路**与 Phase 2 构想。
 - [records/exposure-log.md](records/exposure-log.md)：本地题接触记录；入表题目只作**练习集**，不作泛化留出证据。
+- [records/target-ops-log.md](records/target-ops-log.md)：远端 pvlbench 运维记录（启停、重置账本、换 flag、只读状态核对）；不含 token/flag 明文。
 
 ### 3.3 实证报告（reports/）
 
@@ -62,8 +66,9 @@ docs/
 | [reports/phase0-stage06-results.md](reports/phase0-stage06-results.md) | Stage 0.6 离线多类型任务（O1–O4） | 正式轮 4/4 n=1 达成；保留 O1 中止预检轮、O3 验证器污染轮说明；答案明文已脱敏 |
 | [reports/p2-m1-readiness-validation.md](reports/p2-m1-readiness-validation.md) | P2-M1.0 技术验证 | SDK JSON-RPC 运行时探针与自然法则 Oracle 夹具（2 阳性 + 4 阴性）结果；A 路线通过 |
 | [reports/p2-m1-acceptance-results.md](reports/p2-m1-acceptance-results.md) | P2-M1 验收 smoke | 精简题集：lab-01（3 flags）与 lab-04（1 flag）均达成；metricsValid、0 悬空、0 达标后模型步；M1a/M1b 完成，M1c/M1d 见下条 |
-| [reports/p2-m1-oracle-metrics-results.md](reports/p2-m1-oracle-metrics-results.md) | P2-M1c/M1d 结果 | 自然法则 Oracle 接入 stage06 O3（夹具 2 阳性 + 4 阴性）、指标硬化与质量门脚本；O3 真机未重跑 |
+| [reports/p2-m1-oracle-metrics-results.md](reports/p2-m1-oracle-metrics-results.md) | P2-M1c/M1d 结果 | 自然法则 Oracle 接入 stage06 O3（夹具 2 阳性 + 4 阴性）、指标硬化与质量门脚本；O3 真机后续已重跑（见下条） |
 | [reports/p2-m1-closure.md](reports/p2-m1-closure.md) | P2-M1 总收口与发布 | M1a–M1d 完成情况、收口校验、`v0.1.0` 发布记录与残余项 |
+| [reports/p2-m2-o3-rerun.md](reports/p2-m2-o3-rerun.md) | P2-M2 前置：O3 真机重跑 | 自然法则 Oracle 真机 1 次提交 accepted；metricsValid、0 悬空、0 达标后模型步；n=1 练习集 |
 
 ### 3.4 参考背景（references/）
 
@@ -78,7 +83,7 @@ docs/
 ## 4. 文档规范（新增/移动文档时遵守）
 
 1. **唯一入口**：`docs/README.md`；其余文档必须归入 `spec/`、`records/`、`reports/`、`references/`、`archive/` 五类之一，禁止在 `docs/` 根目录新增散落文件。
-2. **命名**：文件与目录使用小写 kebab-case；仅 `spec/` 使用两位数字前缀 `NN-name.md` 表达阅读顺序（现有 00–04，新规范顺延 05…）；其他类别不加数字前缀。`reports/` 按阶段命名（`phase0-stage*-results.md`），历史文件名保留原样。
+2. **命名**：文件与目录使用小写 kebab-case；仅 `spec/` 使用两位数字前缀 `NN-name.md` 表达阅读顺序（现有 00–05，新规范顺延 06…）；其他类别不加数字前缀。`reports/` 按阶段命名（`phase0-stage*-results.md`），历史文件名保留原样。
 3. **分层职责**：
    - `spec/`：现行规范（宪法 / 契约 / 路线 / 组织）；改动需版本化并说明影响；
    - `records/`：复盘、接触台账等非规范记录；可追加更新；

@@ -1,9 +1,10 @@
 # 本地测试环境：pvlbench（pentest-vulhub-lab）
 
-> 位置：远端主机 `192.168.52.102`，仓库 `/home/ubuntu/pentest-vulhub-lab`（SSH `ubuntu` 公钥登录，仅运维/宿主机使用）。  
+> 位置与运维入口：远端主机 `192.168.52.102`，仓库 `/home/ubuntu/pentest-vulhub-lab`；SSH 公钥免密：`ssh -o BatchMode=yes ubuntu@192.168.52.102`（详见 §9）。  
 > 平台 API：`http://192.168.52.102:8888`；权威契约：远端 `docs/AGENT_INTEGRATION_MANUAL.md`（本文件是项目内接入摘要与用法；冲突时以远端手册与实时接口为准）。  
 > 接入更新：2026-12-31；客户端 `src/targets/local-lab.ts` + `local-lab-protocol.ts`；CLI `src/cli/phase0.ts`；测试 `tests/local-lab.test.ts`。  
-> 安全边界：本文件不记录 token、flag/答案明文；解题 Agent 不得位于平台宿主机，也不得直接读取远端 flag/状态文件或操作 Docker。
+> **运维授权（2026-12-31 用户补充）**：host 侧在项目实验需要时可自行运维（启停、重置账本、换 flag）；须遵守 §9 边界，并记入 [target-ops-log.md](../records/target-ops-log.md)。  
+> 安全边界：本文件不记录 token、flag/答案明文；**解题 Agent 容器**不得位于平台宿主机，也不得直接读取远端 flag/状态文件或操作 Docker；运维仅由 host 侧在授权下执行。
 
 ## 1. 端口与入口
 
@@ -131,12 +132,42 @@ PVLBENCH_TOKEN='<token>' ZP_MODEL_API_KEY='<host-model-key>' node src/cli/phase0
 
 ## 9. 运维与安全纪律
 
-- 远端仓库：`/home/ubuntu/pentest-vulhub-lab`；启停：`./scripts/start.sh` / `./scripts/stop.sh`；状态：`var/flag-server.state.json`（0600，仅指纹）、`var/flag-server.log`、`var/flag-server.pid`；文档：`README.md`、`docs/AGENT_INTEGRATION_MANUAL.md`、`docs/guide.md`。
-- 平台宿主机能直接读答案文件并访问内部 bridge，**不能**作为隔离解题环境；解题 Agent 必须在独立容器/主机，通过 API 获取入口与提交。
-- 禁止修改远端仓库；禁止把远端 token/flag/答案复制进本项目；Agent 容器只允许访问当前题授权的 `IP:port`。
+### 9.1 运维入口与授权边界
+
+- **SSH/仓库**：`ssh -o BatchMode=yes ubuntu@192.168.52.102`（公钥免密）；进入后 `cd /home/ubuntu/pentest-vulhub-lab`。
+- **授权（2026-12-31 用户补充）**：host 侧在项目实验需要时可**自行运维**（状态核对、启停、重置账本、换 flag）；解题 Agent 容器仍严禁接触远端宿主机、Docker 或 flag/状态文件。
+- **边界**：只通过既有运维脚本/公开接口操作，不手工编辑远端题目、平台源码与配置（`generate-flags.py` 等既有脚本产生的运行状态/flag 文件更新属于运维操作）；不改 02/03 题目；不把远端 token/flag/答案复制进本项目；每次 `reset/reflag/start/stop` 记入 [target-ops-log.md](../records/target-ops-log.md)，并在阶段报告注明。
+- **并发/安全**：远端为全局单例、无 session 隔离；运维前先只读确认无人占用（`docker ps`/`healthz`/题单），串行操作，不并发 `start/close/reset`；观察到外部进程或他人容器时停止并等待；禁止在平台服务仍占用 8888 时执行 `--reset`。
+
+### 9.2 常用运维命令（在远端仓库执行）
+
+```bash
+ssh -o BatchMode=yes ubuntu@192.168.52.102
+cd /home/ubuntu/pentest-vulhub-lab
+
+# 只读状态
+curl -sS -m 10 http://127.0.0.1:8888/healthz
+docker ps --format '{{.Names}} {{.Status}}' | sort
+
+# 重置所有题账本（先确认无人占用；停服→删状态→启动）
+./scripts/stop.sh && rm -f var/flag-server.state.json && ./scripts/start.sh
+
+# 重新生成 lab-01 的 5 个 flag 并重新注入（旧账本记录按新 flag 自动失效；以远端 README 为准）
+python3 scripts/generate-flags.py && ./scripts/stop.sh && ./scripts/start.sh
+```
+
+- 提示：`scripts/start.sh` 启动平台与 lab-01 web 容器；lab-04 pwn 容器由 `/start?unique_code=pentest-vulhub-lab-04` 按需启动并轮换 flag；细节以远端 `README.md`/手册为准；换 flag/重置后按需重新 start 对应题。
+- 远端文件：`var/flag-server.state.json`（0600，仅指纹）、`var/flag-server.log`、`var/flag-server.pid`、`var/pwn-flag`；文档：`README.md`、`docs/AGENT_INTEGRATION_MANUAL.md`、`docs/guide.md`。
+
+### 9.3 隔离与同步纪律
+
+- 平台宿主机能直接读答案文件并访问内部 bridge，**不能**作为隔离解题环境；解题 Agent 必须在独立容器/主机通过 API 获取入口与提交；Agent 容器只允许访问当前题授权的 `IP:port`。
+- 禁止把远端 token/flag/答案复制进本项目；禁止修改远端源码/题目逻辑；运维动作与实验接触分别记入 [target-ops-log.md](../records/target-ops-log.md) 与 [exposure-log.md](../records/exposure-log.md)。
 - 变更本接入时同步：本文件、`README.md`、`AGENTS.md`、`docs/references/prior-art.md` §11、`configs/phase0.json` 的 notes，并运行 `npm test`、全库链接检查与源码行数检查。
 
 ## 10. 变更记录
 
 - 2026-12-31：远端升级为四题 pvlbench（01–04，含离线附件与动态 pwn）；本项目新增 `health/challenges/attachments/attachment/start/close/submit --challenge` 接口与用法，客户端支持完整 API、超时、附件校验与账本清洁检查；修复提交 400 误判为 `wrong_flag` 的旧逻辑。
 - 2026-12-31：P2-M1 运行时接入：`agent --case lab-01|lab-04` 走官方 SDK JSON-RPC Supervisor（无 LlmProxy），按 case 放行目标与模型端点；验收精简为 01（3 flags）与 04（1 flag）；结果见 [P2-M1 验收报告](../reports/p2-m1-acceptance-results.md)。
+- 2026-12-31：用户补充运维入口（`ssh ubuntu@192.168.52.102` 公钥免密；仓库 `/home/ubuntu/pentest-vulhub-lab`）并授权 host 侧在实验需要时自行运维；运维命令、边界与记录见 §9 与 [target-ops-log.md](../records/target-ops-log.md)。
+- 2026-12-31：O3 真机重跑通过（自然法则 Oracle，1 次提交 accepted）；P2-M2 方案草案（真实靶场版，不自建题池，待批准）见 [05-p2-m2-research-plan.md](../spec/05-p2-m2-research-plan.md)。

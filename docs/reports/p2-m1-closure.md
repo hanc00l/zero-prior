@@ -1,5 +1,7 @@
 # P2-M1 总收口报告与 v0.1.0 发布记录
 
+> 后续更新（2026-12-31）：O3 真机重跑已通过（见 [p2-m2-o3-rerun.md](p2-m2-o3-rerun.md)）；P2-M2 方案草案按用户补充改为真实靶场版（见 [05-p2-m2-research-plan.md](../spec/05-p2-m2-research-plan.md)）；本地靶场运维入口与授权见 [local-test-env.md](../references/local-test-env.md) §9 与 [target-ops-log.md](../records/target-ops-log.md)。
+
 > 日期：2026-12-31  
 > 授权：用户确认“请按建议继续”，对应 P2-M1 总收口并把 `v0.1.0-test` 合并到发布分支 `v0.1.0`。  
 > 范围：本轮只做收口文档、校验、分支合并与发布分支推送；**未操作远端靶场、未跑新 Agent 实验、未改运行时代码**。  

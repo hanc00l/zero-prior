@@ -13,7 +13,7 @@
 ## 1. 项目定位与当前阶段
 
 - Zero-Prior：**零方法先验，零虚假反馈**（Zero method prior. Zero false feedback.）。人给意图、价值、约束与通往现实的桥；Agent 拥有中间的一切；Trace 与外部真值让自由保持诚实。
-- **当前阶段：P2-M1 已收口并合并到发布分支 `v0.1.0`**（用户已批准 P2-M1 实现与精简验收：lab-01 目标 3 flags、lab-04 目标 1 flag，02/03 暂不测）。M1a–M1d 已完成并通过本地验证；收口记录见 [docs/reports/p2-m1-closure.md](docs/reports/p2-m1-closure.md)；后续里程碑仍按 Spec Gate 等待用户明确批准。
+- **当前阶段：P2-M1 已收口并合并到 `v0.1.0`；O3 真机重跑已通过；P2-M2 方案草案（真实靶场版，待批准）已起草**。用户 2026-12-31 补充：P2-M2 **使用真实靶场、不自建题池**，并授权 host 侧按需运维本地靶场（见 [local-test-env.md](docs/references/local-test-env.md) §9、[target-ops-log.md](docs/records/target-ops-log.md)）。P2-M2 方案见 [docs/spec/05-p2-m2-research-plan.md](docs/spec/05-p2-m2-research-plan.md)；后续目录/配置收敛与 hosted 打包准备待推进；后续里程碑仍按 Spec Gate 等待用户明确批准。
 - 未获用户明确批准的范围，**禁止**新增/修改运行代码、启动或操作靶场、运行新 Agent 实验、向远端发送 start/close/kill；用户说“继续”默认指继续细化方案，不构成执行授权。实现完成后停下汇报，待批准再进入下一里程碑。
 
 ## 2. 先读什么（按顺序）
@@ -34,13 +34,13 @@
 - 不入库：`runs/`（每轮产物）、凭据、GT 明文、知识库副本、题目答案、运行期 `dsh-home/`、`empty/`（旧挂载掩码，P2-M1 消除）。
 - 配置文件：`configs/` 中不含凭据的实际配置可直接入库；含凭据/本机私有值的配置写入 `.gitignore`，并在同目录提供 `*-example.yaml` 样例（见 `configs/README.md`）。禁止把 token/key/答案写入任何配置文件。
 - **知识库不在本仓库**：权威共享位置是 `/opt/kb/kb-resource-dist`（与 mirrorStrike 兼容共用）；Zero-Prior 默认排除 `playbook-tsec`（benchmark 专项策略，绝不进 Agent 世界）；容器内经白名单逐目录只读挂载到 `/opt/kb`。禁止把 KB 或 `playbook-tsec` 复制进仓库或 Agent 工作区。
-- 外部项目只读：`/opt/mirrorstrike`、`/opt/mirrorstrike-container`、`/opt/dsh`、`/opt/kb/*` 以及远端靶场仓库 `/home/ubuntu/pentest-vulhub-lab`（ssh 仅运维）等禁止修改；本地资料路径见 `docs/references/prior-art.md` §11。
+- 外部项目只读：`/opt/mirrorstrike`、`/opt/mirrorstrike-container`、`/opt/dsh`、`/opt/kb/*` 以及远端靶场仓库 `/home/ubuntu/pentest-vulhub-lab` 等禁止修改；**运维例外（2026-12-31 用户授权）**：host 侧在实验需要时可按 `docs/references/local-test-env.md` §9 自行运维（启停/重置账本/换 flag；不改题目/平台源码，解题 Agent 容器仍禁止接触远端宿主机/Docker/flag 文件）；本地资料路径见 `docs/references/prior-art.md` §11。
 - 当前目录的推荐目标态与迁移映射见 `docs/spec/04-project-layout.md`；迁移前不要自行大搬目录。
 
 ## 4. 安全、凭据与诚实约束
 
 - **凭据零落盘**：平台 token、模型 key、ground truth（flag/口令明文）绝不写入仓库、文档、manifest、日志或提交说明。仅 host 运行时从环境变量读取（`ZP_TARGET_TOKEN` / `PVLBENCH_TOKEN` / `BENCHMARK_TOKEN`、`ZP_MODEL_API_KEY`）并脱敏。
-- **本地测试环境 pvlbench**（远端 `192.168.52.102`，仓库 `/home/ubuntu/pentest-vulhub-lab`，host-only）：四题 `pentest-vulhub-lab-01..04`（01 web 五 flag；02 pcap 离线；03 reverse 离线；04 pwn 动态 flag）。**当前验收只测 01（3 flags）与 04（1 flag）；02/03 暂不测**。平台 API `http://192.168.52.102:8888`；01 入口 `:8080`，04 信息页 `:10005`、pwn `:10004`；Agent 容器只允许访问当前题授权的 `IP:port`，不得访问 8888 控制面。每轮按 `close → start → ready → run → close`；操作前确认远端 `platform/flag_server.py` 健康且无人占用；若观察到外部进程正在拉起/占用容器，禁止发送 start/close/kill。**新平台 `/start` 不清空账本**：实验前必须确认 `correct_flag_count=0`（runner 会以 `ledger_not_clean` 拒绝脏账本；重置账本只能由运维在远端停服后执行，不经过 Agent）；04 每次 start 轮换动态 flag；02/03 为离线附件题（附件始终公开可下载）。接口、CLI 与安全纪律见 `docs/references/local-test-env.md`。
+- **本地测试环境 pvlbench**（远端 `192.168.52.102`，仓库 `/home/ubuntu/pentest-vulhub-lab`，host-only）：四题 `pentest-vulhub-lab-01..04`（01 web 五 flag；02 pcap 离线；03 reverse 离线；04 pwn 动态 flag）。**当前验收只测 01（3 flags）与 04（1 flag）；02/03 暂不测**。平台 API `http://192.168.52.102:8888`；01 入口 `:8080`，04 信息页 `:10005`、pwn `:10004`；Agent 容器只允许访问当前题授权的 `IP:port`，不得访问 8888 控制面。每轮按 `close → start → ready → run → close`；操作前确认远端 `platform/flag_server.py` 健康且无人占用；若观察到外部进程正在拉起/占用容器，禁止发送 start/close/kill。**新平台 `/start` 不清空账本**：实验前必须确认 `correct_flag_count=0`（runner 会以 `ledger_not_clean` 拒绝脏账本）；重置账本/换 flag 由 host 侧在用户授权下按 `local-test-env.md` §9 执行（先确认无人占用、串行、记录 `target-ops-log.md`；**解题 Agent 容器**仍不得接触远端宿主机/Docker/flag 文件）；04 每次 start 轮换动态 flag；02/03 为离线附件题（附件始终公开可下载）。接口、CLI 与安全纪律见 `docs/references/local-test-env.md`。
 - **禁止绕过 tsec 闭卷边界**：不做 stdout/TLS/日志侧路偷运；hosted 只看最终分；不拿闭卷单点分数调 prompt。
 - **反馈诚实**：oracle 故障回 `verification_unavailable`，绝不判错；GT 开跑前双源核对并冻结哈希，疑误只能整轮作废，绝不运行中改判据；早停必须先落盘最终 `tool/result`，再阻止下一模型请求。
 - **不得伪造**：不伪造工具输出、授权、人类确认或测试结果；不宣称未验证的能力。
@@ -72,6 +72,8 @@ npm run check        # typecheck + test + 文档链接 + 密钥/GT 明文扫描
 npm run oracle:gate  # 自然法则 Oracle 上岗夹具（2 阳性 + 4 阴性）
 # 本地测试环境只读检查（health 无需 token；challenges 需 host 环境变量 token）
 node src/cli/phase0.ts health
+# 远端靶场运维（2026-12-31 用户授权；先确认无人占用并记 target-ops-log；命令与边界见 local-test-env §9）
+ssh -o BatchMode=yes ubuntu@192.168.52.102   # 进入后 cd /home/ubuntu/pentest-vulhub-lab
 # 源码单文件 ≤500 行检查（无输出即全部合规）
 find src tests scripts dsh -type f \( -name '*.ts' -o -name '*.mjs' \) -exec wc -l {} + | awk '$1 > 500 && $2 != "total"'
 ```
