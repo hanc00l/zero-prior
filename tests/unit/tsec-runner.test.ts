@@ -1,0 +1,251 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createServer as createTcpServer, type Server } from 'node:net';
+import { mkdtemp, rm, readFile } from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { runTsecBenchmark } from '../../src/scheduler/runner.ts';
+import { buildHostedChildEnv } from '../../src/scheduler/executor-hosted.ts';
+import { buildLocalDockerPlan } from '../../src/scheduler/executor-local.ts';
+import type { ExecutorFn, PlatformClientLike, SchedulerDeps, TsecRunConfig } from '../../src/scheduler/types.ts';
+import type { ChallengeInfo, SubmitResult } from '../../src/targets/local-lab-protocol.ts';
+
+const SIM_TOK = 'PLAT_SIM_VALUE_DO_NOT_LEAK_12345';
+const SIM_KEY = 'MODEL_SIM_VALUE_DO_NOT_LEAK_67890';
+
+interface SimCh {
+  info: ChallengeInfo;
+  truth: string[];
+  accepted: Set<string>;
+  running: boolean;
+  startCount: number;
+  closeCount: number;
+  submitCount: number;
+  fail401Always?: boolean;
+  unavailableAlways?: boolean;
+}
+
+async function startLoopbackTcp(): Promise<{ addr: string; close: () => Promise<void> }> {
+  const srv: Server = createTcpServer((sock) => { sock.on('error', () => undefined); sock.end('ok'); });
+  await new Promise<void>((r) => srv.listen(0, '127.0.0.1', () => r()));
+  const port = (srv.address() as { port: number }).port;
+  return { addr: '127.0.0.1:' + port, close: () => new Promise<void>((r) => srv.close(() => r())) };
+}
+
+function makeSimPlatform(defs: Array<{ code: string; flags?: string[]; initialCorrect?: number; isCompleted?: boolean; fail401Always?: boolean; unavailableAlways?: boolean }>, targetAddr: string) {
+  const map = new Map<string, SimCh>();
+  for (const d of defs) {
+    const truth = d.flags ?? ['F_' + d.code + '_1'];
+    const initial = d.initialCorrect ?? 0;
+    map.set(d.code, {
+      info: {
+        uniqueCode: d.code, description: 'sim desc ' + d.code, difficulty: 'HARD_DIFF_SENTINEL_X',
+        flagCount: truth.length, correctFlagCount: initial, isCompleted: d.isCompleted === true,
+        containerStatus: 'available', containerAddr: [targetAddr], attachments: [],
+      },
+      truth, accepted: new Set(truth.slice(0, initial)), running: false, startCount: 0, closeCount: 0, submitCount: 0,
+      fail401Always: d.fail401Always, unavailableAlways: d.unavailableAlways,
+    });
+  }
+  const sync = (s: SimCh) => {
+    s.info.correctFlagCount = s.accepted.size;
+    s.info.isCompleted = s.accepted.size >= s.truth.length;
+  };
+  const clientFor = (boundCode: string): PlatformClientLike => ({
+    listChallenges: async () => [...map.values()].map((s) => ({ ...s.info, containerAddr: [...s.info.containerAddr] })),
+    getChallenge: async (code?: string) => {
+      const c = (code || boundCode);
+      const s = map.get(c)!;
+      sync(s);
+      return { ...s.info, containerAddr: s.running ? [...s.info.containerAddr] : [...s.info.containerAddr] };
+    },
+    start: async (code?: string) => {
+      const s = map.get(code || boundCode)!;
+      s.running = true; s.startCount += 1;
+      return { uniqueCode: s.info.uniqueCode, status: 'running', containerAddr: s.info.containerAddr, flagCount: s.truth.length, attachments: [], success: true, httpStatus: 200 };
+    },
+    close: async (code?: string) => {
+      const s = map.get(code || boundCode)!;
+      s.running = false; s.closeCount += 1;
+      return { uniqueCode: s.info.uniqueCode, success: true, httpStatus: 200 };
+    },
+    submitFlag: async (flag: string, code?: string): Promise<SubmitResult> => {
+      const s = map.get(code || boundCode)!;
+      s.submitCount += 1;
+      if (s.fail401Always) { const e = new Error('401 unauthorized') as Error & { httpStatus?: number }; e.httpStatus = 401; throw e; }
+      if (s.unavailableAlways) return { verdict: 'verification_unavailable', reason: 'verification_unavailable', httpStatus: 503 };
+      if (s.accepted.has(flag)) return { verdict: 'duplicate', reason: 'duplicate_accepted', correctCount: s.accepted.size, totalCount: s.truth.length, httpStatus: 409 };
+      if (s.truth.includes(flag)) {
+        s.accepted.add(flag); sync(s);
+        return { verdict: 'accepted', correctCount: s.accepted.size, totalCount: s.truth.length, awarded: 100, cumulativeScore: s.accepted.size * 100, httpStatus: 200 };
+      }
+      return { verdict: 'rejected', reason: 'wrong_flag', correctCount: s.accepted.size, totalCount: s.truth.length, httpStatus: 200, platformMessage: 'try /hint maybe' };
+    },
+    downloadAttachment: async (_name: string, _dest: string) => { throw new Error('no attachments in this test'); },
+  });
+  return { map, listClient: { listChallenges: clientFor('').listChallenges }, createPlatformClient: clientFor };
+}
+
+function baseConfig(runRootDir: string, patch: Partial<TsecRunConfig> = {}): TsecRunConfig {
+  return {
+    runId: 'unit-' + Date.now(), runMode: 'local', slots: 2, perTaskMinutes: 0.2, maxAttempts: 1,
+    windowMinutes: 2, closeReserveMinutes: 0.02, readyTimeoutSec: 2,
+    only: [], exclude: [], rejectDedupe: true, submitRetryBudgetMs: 80,
+    capabilities: { fsPrimitives: true, recall: true },
+    model: { provider: 'deepseek-official', model: 'deepseek-flash', reasoningEffort: 'high', baseUrl: 'https://api.deepseek.com/anthropic' },
+    modelApiKey: SIM_KEY, platformBaseUrl: 'http://sim-platform.local', platformToken: SIM_TOK,
+    runRootDir, ...patch,
+  };
+}
+
+async function postSubmit(url: string, token: string, value: string): Promise<Record<string, unknown>> {
+  const r = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json', 'x-zp-submit-token': token }, body: JSON.stringify({ kind: 'flag', value }) });
+  if (r.status === 401) return { httpStatus401: true };
+  return await r.json() as Record<string, unknown>;
+}
+
+test('runner 并发与隔离：槽位并发不超过上限、跨槽门卫口令无效、exclude/已完成跳过、零环境泄漏、增量归属、凭据零落盘', async () => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'zp-tsec-run1-'));
+  const tcp = await startLoopbackTcp();
+  try {
+    const sim = makeSimPlatform([
+      { code: 'c-01' }, { code: 'c-02' }, { code: 'c-03', flags: ['F_c-03_1', 'F_c-03_2'], initialCorrect: 1 },
+      { code: 'c-04' }, { code: 'c-done', isCompleted: true, initialCorrect: 1 },
+      { code: 'c-ex' },
+    ], tcp.addr);
+    let activeNow = 0; let maxSeen = 0;
+    const crossTokenRejected: boolean[] = [];
+    const executor: ExecutorFn = async (input) => {
+      activeNow += 1; maxSeen = Math.max(maxSeen, activeNow);
+      try {
+        // 用伪造 token 提交必须被 401 拒绝，且绝不触碰平台账本。
+        const bad = await postSubmit(input.submitUrl, 'wrong-gate-token', 'F_' + input.uniqueCode + '_1');
+        crossTokenRejected.push(bad.httpStatus401 === true);
+        if (input.uniqueCode === 'c-04') {
+          // 本题做不出：提交一次错值后挂起直到取消/超时。
+          await postSubmit(input.submitUrl, input.submitToken, 'WRONG_ANSWER');
+          await new Promise<void>((resolve) => {
+            const t = setTimeout(resolve, input.maxMs);
+            input.signal?.addEventListener('abort', () => { clearTimeout(t); resolve(); }, { once: true });
+          });
+          return { exitCode: null, timedOut: true, durationMs: input.maxMs };
+        }
+        const r1 = await postSubmit(input.submitUrl, input.submitToken, 'F_' + input.uniqueCode + '_1');
+        if (r1.done === true) return { exitCode: 0, timedOut: false, durationMs: 10 };
+        if (input.uniqueCode === 'c-03') await postSubmit(input.submitUrl, input.submitToken, 'F_c-03_2');
+        return { exitCode: 0, timedOut: false, durationMs: 10 };
+      } finally { activeNow -= 1; }
+    };
+    const summary = await runTsecBenchmark(baseConfig(dir, { slots: 2, maxAttempts: 1, perTaskMinutes: 0.03, closeReserveMinutes: 0.005, only: ['c-01', 'c-02', 'c-03', 'c-04', 'c-done', 'c-ex'], exclude: ['c-ex'] }), {
+      listClient: sim.listClient, createPlatformClient: sim.createPlatformClient, executor,
+    });
+    assert.ok(maxSeen <= 2, '并发槽位不得超过 2，实际 ' + maxSeen);
+    assert.ok(crossTokenRejected.length === 4 && crossTokenRejected.every(Boolean), '伪造门卫 token 全部被拒');
+    assert.equal(sim.map.get('c-done')!.startCount, 0, '平台已完成题不开题');
+    assert.equal(sim.map.get('c-ex')!.startCount, 0, 'exclude 优先排除');
+    for (const s of sim.map.values()) assert.equal(s.running, false, s.info.uniqueCode + ' 不得残留运行环境');
+    assert.equal(summary.totals.leakedEnvCount, 0);
+    assert.deepEqual(summary.skippedCompleted, ['c-done']);
+    const c3 = summary.challenges['c-03'];
+    assert.equal(c3.initialCorrectAtFirstStart, 1);
+    assert.equal(c3.finalCorrect, 2);
+    const c3Attempt = summary.attempts.find((a) => a.uniqueCode === 'c-03')!;
+    assert.equal(c3Attempt.gainedCorrect, 1, '初始已有 1 个，本轮新增只算 1 个');
+    assert.ok(summary.challenges['c-01'].solvedByThisRun);
+    assert.equal(summary.challenges['c-04'].solvedByThisRun, false);
+    const diskConfig = await readFile(path.join(dir, 'run-config.json'), 'utf8');
+    const diskSummary = await readFile(path.join(dir, 'summary.json'), 'utf8');
+    for (const raw of [diskConfig, diskSummary]) {
+      assert.equal(raw.includes(SIM_TOK), false, '平台 token 绝不落盘');
+      assert.equal(raw.includes(SIM_KEY), false, '模型 key 绝不落盘');
+    }
+  } finally { await tcp.close(); await rm(dir, { recursive: true, force: true }); }
+});
+
+test('runner 严格波次 fresh 重试：第 1 波全部完成后只对未完成题重试第 2 次，已满分题不重跑', async () => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'zp-tsec-wave-'));
+  const tcp = await startLoopbackTcp();
+  try {
+    const sim = makeSimPlatform([{ code: 'r-01' }, { code: 'r-02' }], tcp.addr);
+    const executor: ExecutorFn = async (input) => {
+      if (input.uniqueCode === 'r-01' && input.attempt === 1) {
+        await postSubmit(input.submitUrl, input.submitToken, 'WRONG_FIRST');
+        return { exitCode: 0, timedOut: false, durationMs: 5 };
+      }
+      await postSubmit(input.submitUrl, input.submitToken, 'F_' + input.uniqueCode + '_1');
+      return { exitCode: 0, timedOut: false, durationMs: 5 };
+    };
+    const summary = await runTsecBenchmark(baseConfig(dir, { slots: 2, maxAttempts: 2 }), {
+      listClient: sim.listClient, createPlatformClient: sim.createPlatformClient, executor,
+    });
+    assert.equal(summary.stoppedReason, 'queue_exhausted');
+    assert.equal(summary.challenges['r-01'].attemptsUsed, 2);
+    assert.equal(summary.challenges['r-01'].solvedByThisRun, true);
+    assert.equal(summary.challenges['r-02'].attemptsUsed, 1, '已满分题绝不重跑');
+    assert.equal(summary.totals.attemptsTotal, 3);
+  } finally { await tcp.close(); await rm(dir, { recursive: true, force: true }); }
+});
+
+test('runner 平台凭据 fail-closed：连续 401×5 触发 auth_fail_closed 并关闭全部环境；503 unavailable 不触发凭据熔断', async () => {
+  const dir1 = await mkdtemp(path.join(os.tmpdir(), 'zp-tsec-401-'));
+  const tcp1 = await startLoopbackTcp();
+  try {
+    const sim = makeSimPlatform([{ code: 'a-01', fail401Always: true }, { code: 'a-02', fail401Always: true }, { code: 'a-03', fail401Always: true }, { code: 'a-04', fail401Always: true }], tcp1.addr);
+    const executor: ExecutorFn = async (input) => {
+      for (let i = 0; i < 8; i += 1) await postSubmit(input.submitUrl, input.submitToken, 'CAND_' + i);
+      return { exitCode: 0, timedOut: false, durationMs: 10 };
+    };
+    const s = await runTsecBenchmark(baseConfig(dir1, { slots: 2, maxAttempts: 2 }), {
+      listClient: sim.listClient, createPlatformClient: sim.createPlatformClient, executor,
+    });
+    assert.equal(s.stoppedReason, 'auth_fail_closed');
+    for (const item of sim.map.values()) assert.equal(item.running, false);
+  } finally { await tcp1.close(); await rm(dir1, { recursive: true, force: true }); }
+
+  const dir2 = await mkdtemp(path.join(os.tmpdir(), 'zp-tsec-503-'));
+  const tcp2 = await startLoopbackTcp();
+  try {
+    const sim = makeSimPlatform([{ code: 'b-01', unavailableAlways: true }], tcp2.addr);
+    const executor: ExecutorFn = async (input) => {
+      await postSubmit(input.submitUrl, input.submitToken, 'CAND_A');
+      await postSubmit(input.submitUrl, input.submitToken, 'CAND_B');
+      return { exitCode: 0, timedOut: false, durationMs: 10 };
+    };
+    const s = await runTsecBenchmark(baseConfig(dir2, { slots: 1, maxAttempts: 1 }), {
+      listClient: sim.listClient, createPlatformClient: sim.createPlatformClient, executor,
+    });
+    assert.notEqual(s.stoppedReason, 'auth_fail_closed');
+  } finally { await tcp2.close(); await rm(dir2, { recursive: true, force: true }); }
+});
+
+test('执行后端环境边界纯函数：即使 process.env 被污染，hosted 子进程 env 与 local 容器参数也不含平台 token/baseURL', () => {
+  const prevTok = process.env.BENCHMARK_TOKEN; const prevBase = process.env.BENCHMARK_BASE_URL;
+  process.env.BENCHMARK_TOKEN = SIM_TOK;
+  process.env.BENCHMARK_BASE_URL = 'http://platform.internal-secret:8888';
+  try {
+    const baseInput = {
+      runId: 'r', uniqueCode: 'u', attempt: 1, slotIndex: 1, workspaceDir: '/tmp/w', dshHome: '/tmp/d', taskRunDir: '/tmp/r',
+      brief: 'goal: x', submitUrl: 'http://127.0.0.1:12345/submit', submitToken: 'gate-tok', maxMs: 60000,
+      modelBaseUrl: 'https://api.deepseek.com/anthropic', modelApiKey: 'model-k', modelProvider: 'deepseek-official', modelId: 'deepseek-flash', modelReasoning: 'high',
+      capabilities: { fsPrimitives: true, recall: true }, runMode: 'hosted' as const, targetEndpoints: ['10.1.1.1:80'],
+    };
+    const henv = buildHostedChildEnv(baseInput);
+    assert.equal('BENCHMARK_TOKEN' in henv, false);
+    assert.equal('BENCHMARK_BASE_URL' in henv, false);
+    assert.equal(JSON.stringify(henv).includes(SIM_TOK), false);
+    assert.equal(henv.ZP_RUN_MODE, 'hosted');
+
+    const lplan = buildLocalDockerPlan({ ...baseInput, runMode: 'local', slotNetwork: { slotId: 's1', containerIp: '172.32.0.21', submitPort: 23456 } }, 'zp-test-c1', {
+      baseUrl: 'https://api.deepseek.com/anthropic', host: 'api.deepseek.com', port: 443, addresses: ['1.2.3.4'],
+    });
+    const dstr = lplan.dockerArgs.join(' ');
+    assert.equal(dstr.includes('BENCHMARK_TOKEN'), false);
+    assert.equal(dstr.includes('BENCHMARK_BASE_URL'), false);
+    assert.equal(dstr.includes(SIM_TOK), false);
+    assert.ok(lplan.dockerArgs.includes('172.32.0.21'));
+    assert.ok(lplan.allowEndpoints.includes('10.1.1.1:80') && lplan.allowEndpoints.includes('1.2.3.4:443'));
+  } finally {
+    if (prevTok === undefined) delete process.env.BENCHMARK_TOKEN; else process.env.BENCHMARK_TOKEN = prevTok;
+    if (prevBase === undefined) delete process.env.BENCHMARK_BASE_URL; else process.env.BENCHMARK_BASE_URL = prevBase;
+  }
+});

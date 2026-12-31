@@ -27,8 +27,12 @@ export function submitKindRoutesToPlatform(kind: string, hasTarget: boolean, has
   return kind === 'flag' || (kind === 'answer' && hasTarget && !hasEvaluate);
 }
 
+export interface FlagSubmitTarget {
+  submitFlag(flag: string): Promise<SubmitResult>;
+}
+
 export interface SubmitServerOptions {
-  target?: LocalLabTarget;
+  target?: FlagSubmitTarget;
   goalFlags: number;
   host?: string;
   port?: number;
@@ -42,6 +46,14 @@ export interface SubmitServerOptions {
   rejectDedupe?: boolean;
   /** 可选 Human Bridge 事件信箱（配置后开放 /bridge 路由；未配置回 bridge_closed）。 */
   bridge?: BridgeHub;
+  /** 平台账本开跑时已确认的 flag 数（tsec 跨尝试保留账本时作为 platformCorrect 初值）。 */
+  initialCorrectCount?: number;
+  /** 门卫内部对 rate_limited / verification_unavailable 的退避重试总时长硬预算（默认 24s，须小于插件 HTTP 超时）。 */
+  submitRetryBudgetMs?: number;
+  /** 退避基数毫秒（默认限流 2500 / 不可用 1500；传此参数时统一按 base * (retries+1)，供快速单测使用）。 */
+  submitRetryBaseDelayMs?: number;
+  /** 平台错误状态码诊断回调（401/403/5xx 等，仅供 host 判凭据失效熔断，绝不回给 Agent）。 */
+  onPlatformError?: (info: { httpStatus?: number; kind: 'http_error' | 'exception' }) => void;
 }
 
 export interface SubmitServerInfo {
@@ -98,6 +110,7 @@ export class SubmitServer {
     this.port = options.port ?? 8787;
     this.token = options.token ?? randomBytes(24).toString('hex');
     this.rejectDedupe = options.rejectDedupe ?? true;
+    if (typeof options.initialCorrectCount === 'number') this.lastPlatformCorrect = options.initialCorrectCount;
   }
 
   async start(): Promise<SubmitServerInfo> {
@@ -164,13 +177,46 @@ export class SubmitServer {
     let p = this.inflight.get(key) as Promise<SubmitResult> | undefined;
     if (!p) {
       const target = this.options.target;
+      const budgetMs = this.options.submitRetryBudgetMs ?? 24_000;
+      const retryStart = Date.now();
+      const notifyStatus = (status?: number) => {
+        if (typeof status === 'number' && (status === 401 || status === 403 || status === 429 || status >= 500)) {
+          this.options.onPlatformError?.({ httpStatus: status, kind: 'http_error' });
+        }
+      };
+      const attempt = async (): Promise<{ result: SubmitResult; hardException: boolean }> => {
+        try {
+          const r = await target.submitFlag(flag);
+          notifyStatus(r.httpStatus);
+          return { result: r, hardException: false };
+        } catch (error) {
+          // 抛出的异常（如 401/403/配置异常）不做本地盲目重试：立即如实回 verification_unavailable，允许后续同值重投。
+          const status = (error as { httpStatus?: unknown } | null)?.httpStatus;
+          if (typeof status === 'number') {
+            this.options.onPlatformError?.({ httpStatus: status, kind: 'exception' });
+          } else {
+            this.options.onPlatformError?.({ kind: 'exception' });
+          }
+          return { result: { verdict: 'verification_unavailable', reason: 'verification_unavailable' }, hardException: true };
+        }
+      };
       p = (async () => {
-        let result = await target.submitFlag(flag);
+        const first = await attempt();
+        let result = first.result;
+        if (first.hardException) return result;
         let retries = 0;
         while ((result.verdict === 'rate_limited' || result.verdict === 'verification_unavailable') && retries < 2) {
-          await sleep(result.verdict === 'rate_limited' ? 2500 * (retries + 1) : 1500 * (retries + 1));
-          result = await target.submitFlag(flag);
+          const delay = this.options.submitRetryBaseDelayMs !== undefined
+            ? this.options.submitRetryBaseDelayMs * (retries + 1)
+            : (result.verdict === 'rate_limited' ? 2500 * (retries + 1) : 1500 * (retries + 1));
+          // 重试总时长硬预算：超过预算立即返回当前非判错结果，保证模型侧 HTTP 超时不会早于门卫完成。
+          if (Date.now() - retryStart + delay > budgetMs) break;
+          await sleep(delay);
+          if (Date.now() - retryStart >= budgetMs) break;
+          const next = await attempt();
+          result = next.result;
           retries += 1;
+          if (next.hardException) break;
         }
         return result;
       })();
@@ -190,17 +236,23 @@ export class SubmitServer {
     this.lastPlatformSummary = { verdict: result.verdict, goalAccepted, platformMessage: result.platformMessage };
     this.options.onVerdict?.({ verdict: result.verdict, reason: result.reason }, this.goalDone);
 
+    // 原生计分仪表盘透传：仅当平台回执提供时附带（不编造、不含平台原始 message）。
+    const scoreFields: Record<string, unknown> = {};
+    if (result.awarded !== undefined) scoreFields.awarded = result.awarded;
+    if (result.cumulativeScore !== undefined) scoreFields.cumulativeScore = result.cumulativeScore;
+    if (result.matchedIndex !== undefined) scoreFields.matchedIndex = result.matchedIndex;
+
     switch (result.verdict) {
       case 'accepted':
-        return { verdict: 'accepted', progress: this.progress(), done: this.goalDone };
+        return { verdict: 'accepted', ...scoreFields, progress: this.progress(), done: this.goalDone };
       case 'duplicate':
-        return { verdict: 'duplicate', reason: 'duplicate_accepted', progress: this.progress(), done: this.goalDone };
+        return { verdict: 'duplicate', reason: 'duplicate_accepted', ...scoreFields, progress: this.progress(), done: this.goalDone };
       case 'rejected':
-        return { verdict: 'rejected', reason: result.reason ?? 'wrong_flag', progress: this.progress(), done: false };
+        return { verdict: 'rejected', reason: result.reason ?? 'wrong_flag', ...scoreFields, progress: this.progress(), done: false };
       case 'rate_limited':
-        return { verdict: 'rate_limited', reason: 'rate_limited', progress: this.progress(), done: this.goalDone };
+        return { verdict: 'rate_limited', reason: 'rate_limited', ...scoreFields, progress: this.progress(), done: this.goalDone };
       default:
-        return { verdict: 'verification_unavailable', reason: 'verification_unavailable', progress: this.progress(), done: this.goalDone };
+        return { verdict: 'verification_unavailable', reason: 'verification_unavailable', ...scoreFields, progress: this.progress(), done: this.goalDone };
     }
   }
 

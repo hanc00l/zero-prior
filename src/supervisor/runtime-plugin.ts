@@ -70,7 +70,10 @@ function readRecentSessionEvents(dshHome: string, query: string, typeFilter: str
 async function postJson(url: string, body: Record<string, unknown>, signal: AbortSignal | undefined): Promise<Record<string, unknown>> {
   const headers: Record<string, string> = { 'content-type': 'application/json' };
   if (process.env.ZP_SUBMIT_TOKEN) headers['x-zp-submit-token'] = process.env.ZP_SUBMIT_TOKEN;
-  const timeoutSignal = AbortSignal.timeout(10_000);
+  // 默认 35s：必须大于 host SubmitServer 内部重试总预算（默认 24s）+ 网络余量，避免门卫仍在退避重试而模型先超时。
+  const rawTimeout = Number(process.env.ZP_SUBMIT_HTTP_TIMEOUT_MS);
+  const timeoutMs = Number.isFinite(rawTimeout) && rawTimeout >= 1000 ? rawTimeout : 35_000;
+  const timeoutSignal = AbortSignal.timeout(timeoutMs);
   const merged = signal ? AbortSignal.any([signal, timeoutSignal]) : timeoutSignal;
   const response = await fetch(url, { method: 'POST', headers, body: JSON.stringify(body), signal: merged });
   return await response.json() as Record<string, unknown>;

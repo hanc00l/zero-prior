@@ -1,0 +1,152 @@
+// tsec 最小系统调度层类型定义（local 与 hosted 共用同一套配置与执行器契约）。
+
+import type { ChallengeInfo } from '../targets/local-lab-protocol.ts';
+import type { SlotNetworkSpec } from '../world/firewall.ts';
+
+export interface TsecCapabilities {
+  /** 原生 read/write/edit 感官原语（MVP 推荐 true，无 applyPatch）。 */
+  fsPrimitives: boolean;
+  /** 本轮自身轨迹只读检索 recall（MVP 推荐 true，零外部先验）。 */
+  recall: boolean;
+}
+
+export interface TsecModelConfig {
+  provider: string;
+  model: string;
+  reasoningEffort: string;
+  baseUrl: string;
+}
+
+export interface TsecRunConfig {
+  runId: string;
+  runMode: 'local' | 'hosted';
+  slots: number;
+  perTaskMinutes: number;
+  maxAttempts: number;
+  windowMinutes: number;
+  closeReserveMinutes: number;
+  readyTimeoutSec: number;
+  only: string[];
+  exclude: string[];
+  rejectDedupe: boolean;
+  submitRetryBudgetMs: number;
+  capabilities: TsecCapabilities;
+  model: TsecModelConfig;
+  /** 仅内存持有：模型 API key（绝不写入 run-config.json / manifest / stdout）。 */
+  modelApiKey: string;
+  /** 仅内存持有：平台控制面地址与 token（hosted 启动后立即从 process.env 删除）。 */
+  platformBaseUrl: string;
+  platformToken: string;
+  runRootDir: string;
+  /** 供 V2 本地仿真注入执行器时使用的测试标记字段（正式运行不设置）。 */
+  depsOverrides?: { skipPurityGate?: boolean };
+}
+
+export interface ExecutorInput {
+  runId: string;
+  uniqueCode: string;
+  attempt: number;
+  slotIndex: number;
+  workspaceDir: string;
+  dshHome: string;
+  taskRunDir: string;
+  brief: string;
+  submitUrl: string;
+  submitToken: string;
+  maxMs: number;
+  modelBaseUrl: string;
+  modelApiKey: string;
+  modelProvider: string;
+  modelId: string;
+  modelReasoning: string;
+  capabilities: TsecCapabilities;
+  runMode: 'local' | 'hosted';
+  targetEndpoints: string[];
+  slotNetwork?: SlotNetworkSpec;
+  dshBin?: string;
+  signal?: AbortSignal;
+}
+
+export interface ExecutorResult {
+  exitCode: number | null;
+  timedOut: boolean;
+  error?: string;
+  durationMs: number;
+}
+
+export type ExecutorFn = (input: ExecutorInput) => Promise<ExecutorResult>;
+
+export interface PlatformClientLike {
+  listChallenges(): Promise<ChallengeInfo[]>;
+  getChallenge(uniqueCode?: string): Promise<ChallengeInfo>;
+  start(uniqueCode?: string): Promise<{
+    uniqueCode?: string; status: string; containerAddr: string[]; flagCount?: number;
+    attachments?: Array<{ name: string; url?: string }>; downloadUrls?: Record<string, string>;
+    success: boolean; httpStatus: number;
+  }>;
+  close(uniqueCode?: string): Promise<{ uniqueCode?: string; success: boolean; httpStatus: number }>;
+  submitFlag(flag: string, uniqueCode?: string): Promise<import('../targets/local-lab-protocol.ts').SubmitResult>;
+  downloadAttachment(name: string, destPath: string, options?: { expectedSha256?: string; timeoutMs?: number; auth?: boolean; downloadUrl?: string }): Promise<{ name: string; path: string; size: number; sha256: string }>;
+}
+
+export interface SchedulerDeps {
+  /** 工厂：为指定题目创建绑定该 uniqueCode 的平台客户端（仅 host/顶层进程内调用）。 */
+  createPlatformClient: (uniqueCode: string) => PlatformClientLike;
+  /** 外层调度器自身用于拉题单的平台客户端（不绑定特定题也可调用 listChallenges）。 */
+  listClient: Pick<PlatformClientLike, 'listChallenges'>;
+  executor: ExecutorFn;
+  now?: () => number;
+  sleep?: (ms: number) => Promise<void>;
+}
+
+export type AttemptStatus = 'completed' | 'timeout' | 'infra_failed' | 'already_satisfied' | 'error';
+
+export interface AttemptOutcome {
+  uniqueCode: string;
+  attempt: number;
+  slotIndex: number;
+  status: AttemptStatus;
+  goalReached: boolean;
+  totalFlagCount: number;
+  initialCorrect: number;
+  finalCorrect: number;
+  gainedCorrect: number;
+  durationMs: number;
+  closeOk: boolean;
+  leakedEnv: boolean;
+  metricsValid: boolean | null;
+  modelRequestsAfterGoalDone: number | null;
+  promptPurityClean: boolean | null;
+  error?: string;
+  runDir: string;
+}
+
+export interface TsecRunSummary {
+  runId: string;
+  runMode: 'local' | 'hosted';
+  startedAt: string;
+  finishedAt: string;
+  durationMs: number;
+  stoppedReason: 'queue_exhausted' | 'window_reached' | 'auth_fail_closed' | 'platform_circuit_breaker';
+  config: Record<string, unknown>;
+  totals: {
+    poolSize: number;
+    skippedCompletedCount: number;
+    finishedChallengeCount: number;
+    fullySolvedThisRunCount: number;
+    fullySolvedAtEndByPlatformCount: number;
+    gainedFlagsTotal: number;
+    leakedEnvCount: number;
+    attemptsTotal: number;
+    promptPurityViolations: number;
+  };
+  skippedCompleted: string[];
+  challenges: Record<string, {
+    initialCorrectAtFirstStart: number;
+    finalCorrect: number;
+    totalFlagCount: number;
+    attemptsUsed: number;
+    solvedByThisRun: boolean;
+  }>;
+  attempts: AttemptOutcome[];
+}

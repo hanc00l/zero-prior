@@ -21,3 +21,25 @@ export function rewriteGatewayUrl(baseURL: string, mode: GatewayMode): string {
   }
   return url.toString().replace(/\/+$/, '');
 }
+
+/**
+ * hosted 网关 fail-closed 校验纯函数：只接受 http://<非空合法子域>.tsecbench.gw[:port]/<path>。
+ * 用于防止 hosted 环境下因配置错误绕过平台计费/鉴权网关直连公网模型 API。
+ */
+export function assertHostedGatewayUrl(baseURL: string): string {
+  let url: URL;
+  try {
+    url = new URL(baseURL);
+  } catch {
+    throw new Error('invalid hosted gateway URL: ' + baseURL);
+  }
+  const host = url.hostname;
+  if (url.protocol !== 'http:' || !host.endsWith(HOSTED_SUFFIX)) {
+    throw new Error('hosted gateway url must be http://*.tsecbench.gw/...: ' + baseURL);
+  }
+  const sub = host.slice(0, -HOSTED_SUFFIX.length);
+  if (!sub || sub.includes('..') || !/^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$/.test(sub) || sub.split('.').some((part) => !part || part.startsWith('-') || part.endsWith('-'))) {
+    throw new Error('invalid hosted gateway subdomain: ' + host);
+  }
+  return url.toString().replace(/\/+$/, '');
+}

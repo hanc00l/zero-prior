@@ -1,5 +1,5 @@
-import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
+import { zstdDecompressSync } from 'node:zlib';
 import { readdir } from 'node:fs/promises';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -42,8 +42,9 @@ interface ParsedSession {
 }
 
 function readSessionFile(file: string): ParsedSession {
+  // 使用 Node 内置 zstdDecompressSync（与 runtime-plugin recall 同源）：不依赖外部 zstd 二进制，hosted 容器内也可直接解压。
   const raw = file.endsWith('.zstd')
-    ? execFileSync('zstd', ['-dc', file], { maxBuffer: 256 * 1024 * 1024 }).toString('utf8')
+    ? zstdDecompressSync(readFileSync(file)).toString('utf8')
     : readFileSync(file, 'utf8');
   const events: SessionEvent[] = [];
   let malformedLines = 0;

@@ -1,3 +1,4 @@
+import { createConnection as netCreateConnection } from 'node:net';
 import type { LocalLabConfig } from '../contract/types.ts';
 
 /** @deprecated 兼容旧名；新代码使用 contract/types.ts 的 LocalLabConfig。 */
@@ -142,7 +143,65 @@ export function numberOrUndefined(value: unknown): number | undefined {
 }
 
 export function stringArray(value: unknown): string[] {
+  if (typeof value === 'string' && value.trim()) return [value.trim()];
   return Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : [];
+}
+
+/** 从 container_addr 元素（IP:port 或带 scheme 的 URL）解析精确 host:port；无显式合法端口一律拒绝（防整 IP 放行）。 */
+export function parseHostPort(raw: string): { host: string; port: number } | undefined {
+  const trimmed = raw.trim();
+  if (!trimmed) return undefined;
+  let hostPart = '';
+  let portPart = '';
+  try {
+    if (/^[a-z][a-z0-9+.-]*:\/\//i.test(trimmed)) {
+      const u = new URL(trimmed);
+      if (!u.port) return undefined;
+      hostPart = u.hostname;
+      portPart = u.port;
+    } else {
+      const noPath = trimmed.split('/')[0];
+      const idx = noPath.lastIndexOf(':');
+      if (idx <= 0) return undefined;
+      hostPart = noPath.slice(0, idx).replace(/^\[|\]$/g, '');
+      portPart = noPath.slice(idx + 1);
+    }
+  } catch {
+    return undefined;
+  }
+  const port = Number(portPart);
+  if (!hostPart || hostPart.includes(' ') || !Number.isInteger(port) || port < 1 || port > 65535) return undefined;
+  return { host: hostPart, port };
+}
+
+/** 将平台返回的 container_addr 规范为去重后的 host:port 列表（自动剥离 http:// 等 scheme 与路径）。 */
+export function normalizeContainerEndpoints(addrs: readonly string[]): string[] {
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const item of addrs) {
+    const parsed = parseHostPort(item);
+    if (!parsed) continue;
+    const key = parsed.host + ':' + parsed.port;
+    if (!seen.has(key)) { seen.add(key); out.push(key); }
+  }
+  return out;
+}
+
+/** TCP connect 就绪探测（兼容非 HTTP 的 pwn/二进制服务；不依赖 HTTP 200）。 */
+export function probeTcpPort(host: string, port: number, timeoutMs = 5000): Promise<{ ok: boolean; error?: string }> {
+  return new Promise((resolve) => {
+    const socket = netCreateConnection({ host, port });
+    let settled = false;
+    const done = (ok: boolean, error?: string) => {
+      if (settled) return;
+      settled = true;
+      socket.destroy();
+      resolve(ok ? { ok: true } : { ok: false, error: error ?? 'tcp_connect_failed' });
+    };
+    socket.setTimeout(timeoutMs, () => done(false, 'tcp_connect_timeout'));
+    socket.once('connect', () => done(true));
+    socket.once('error', (err) => done(false, err.message));
+  });
 }
 
 export function unwrapEnvelope(json: unknown): Record<string, unknown> {

@@ -140,6 +140,19 @@
 - **原始 Trace 与凭据脱敏边界（2026-12-31 用户指令修订）**：`runs/`（gitignored、权限 `0700`）内的原始 Trace、flag 与业务结果原值**保持原样，不做 flag 脱敏、不删改（用户明确“以后也保持”）**；模型 key、平台 token、submit 门卫 token 等**凭据**仍必须脱敏（不得因 trace/stdout 意外打印凭据而写入明文）；flag 明文仍严禁写入 git 跟踪文件、文档、manifest 与提交说明。
 - **反假指标硬门（metricsValid）**：只有满足“解析出运行自身的 session、解析出根 goal 消息、`toolCallCount > 0`、无未处理的解压/解析异常”时 `metricsValid` 才允许为 true；所有异常写入 `parseErrors`，禁止空 `catch{}` 吞错。多会话聚合必须只统计**本轮启动之后创建或属于本轮 cwd 的会话**（防止把 DSH_HOME 模板残留会话算入）——此过滤逻辑列入 P2-M1 代码硬化项。
 
+### 6.4 tsec 多槽位与平台原生门卫增量（2026-12-31 用户批准；向后兼容可选字段，`contractVersion` 保持 `1.2`）
+
+经用户明确批准 tsec 最小系统 V1–V2（方案见 [08-tsec-minimal-system.md](08-tsec-minimal-system.md)，验证见 [报告](../reports/v1-v2-tsec-minimal-system-results.md)），对门卫与 manifest 做如下**向后兼容可选增量**（未设置新字段时旧行为完全不变）：
+
+1. **`SubmitServer` 平台目标与进度初值**：`SubmitServerOptions.target` 类型放宽为最小结构化接口 `{ submitFlag(flag): Promise<SubmitResult> }`；新增可选 `initialCorrectCount`（平台账本开跑时已确认 flag 数，作为 `progress.platformCorrect` 初值）、`submitRetryBudgetMs`（默认 `24000`ms 门卫内部退避总时长硬预算）与 `submitRetryBaseDelayMs`（测试用退避基数覆盖）。
+2. **重试与异常精确语义（不判错、不盲目重试）**：
+   - 底层 `submitFlag` **抛异常**（如 401/403 鉴权错或 400/422 请求错）：门卫捕获后**单次立即**返回 `verification_unavailable`（不重试，保持旧契约），同值后续重投不受阻；
+   - 底层返回**结构化** `rate_limited` 或 `verification_unavailable`：仅在总预算 `submitRetryBudgetMs` 内做有界退避（最多 2 次），预算不足立即返回最后一次非判错回执；两者**均绝不进入 `rejectedSet`**；
+   - 门卫 HTTP 超时契约：`runtime-plugin.ts` 的 submit 超时由 `ZP_SUBMIT_HTTP_TIMEOUT_MS` 控制（默认 `35000`ms > 门卫重试预算 `24000`ms），保证模型收到的是门卫本次处理的最终真实结果。
+3. **原生计分仪表盘透传与状态码 host 回调**：当平台 `SubmitResult` 提供 `awarded`/`cumulativeScore`/`matchedIndex` 时，门卫回执附带同名可选字段（平台原始 `message` **绝不转发给 Agent**）；新增可选 `onPlatformError({ httpStatus, kind })` 向 host 调度器回调异常状态码（用于 `401/403` 凭据失效 fail-closed，累计达阈值停止派发并 `close` 所有环境）。
+4. **manifest `tsec` 命名空间与增量归属**：tsec 单题 manifest 在契约 v1.2 核心字段之外附 `tsec: { uniqueCode, attempt, slotIndex, runMode, totalFlagCount, initialCorrect, finalCorrect, gainedCorrect, challengeLedger, descriptionIncluded, descriptionSha256, difficultyUsed: false, attachments }`。`gainedCorrect = max(0, finalCorrect - initialCorrect)`，**平台账本开跑前已有的 flag 不得计为本轮 Agent 贡献**；`difficulty`/`level` 绝不写入 Brief 或参与预算排序（`description` 作为平台公开题面原文放入 `data` 行并记录哈希）。
+5. **多槽位网络隔离与 hosted 初始环境擦除**：local 多槽位并发时每槽位必须使用独立 `containerIp` 与独立 iptables 链（`ZPAG-<slot>`/`ZPAGI-<slot>`，INPUT 仅放行本槽位源 IP 访问本槽位门卫端口），清理规则仅限本槽位；hosted 启动必须在 spawn 任何子进程前从 `process.env` 删除平台凭据，并**擦除初始 `envp` 在栈内存中的 `KEY=VALUE` 字节**（防 `/proc/1/environ` 泄漏），擦除后仍有残留则 fail-closed 拒绝启动。
+
 ---
 
 ## 附：AI-native 原则速查（说明性，非接口字段）

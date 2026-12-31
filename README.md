@@ -18,7 +18,7 @@
 - **宪法 v2.0（7 条不变量）**：[docs/spec/00-charter.md](docs/spec/00-charter.md)
 - **接口契约 v1.2**：[docs/spec/01-operating-model.md](docs/spec/01-operating-model.md)
 - **非人类视角与 Blackboard 运行时本体（最新思想与实现）**：[docs/records/nonhuman-perspective-and-blackboard-architecture.md](docs/records/nonhuman-perspective-and-blackboard-architecture.md)
-- **tsec 最小系统（local / hosted）设计草案（当前业务目标：tsec 拿高分）**：[docs/spec/08-tsec-minimal-system.md](docs/spec/08-tsec-minimal-system.md)（先框架后验证；实施与验证待批准）
+- **tsec 最小系统（local / hosted，当前业务目标：tsec 拿高分）**：[设计方案](docs/spec/08-tsec-minimal-system.md) 与 [V1–V2 实施验证报告](docs/reports/v1-v2-tsec-minimal-system-results.md)（V1 109 单测 + V2 本地 Docker/hosted 全链路仿真通过；真实 tsec V3 与托管闭卷 V4 待批准）
 - **工程组织与架构（目录/配置收敛依据）**：[docs/spec/04-project-layout.md](docs/spec/04-project-layout.md)
 - **第一阶段总结与第二阶段构想（主复盘文档）**：[docs/records/phase1-retrospective-and-future.md](docs/records/phase1-retrospective-and-future.md)
 - **Phase 2 路线图**：[docs/spec/03-roadmap.md](docs/spec/03-roadmap.md)
@@ -79,7 +79,7 @@ PVLBENCH_TOKEN='<host-token>' ZP_MODEL_API_KEY='<host-model-key>' node src/cli/p
 
 ## 当前代码状态（重要提示）
 
-- 技术栈 TypeScript + DSH（`0.4.1-alpha.1`）；`@deepseek-ai/dsh-sdk-client@0.4.1-alpha.1` 作为运行时依赖，`typescript`/`@types/node` 为 devDependencies；`npm test` 84 项、`npm run typecheck`（strict）通过；`npm run check` 串起 typecheck + test + 文档链接 + 密钥扫描。
+- 技术栈 TypeScript + DSH（`0.4.1-alpha.1`）；`@deepseek-ai/dsh-sdk-client@0.4.1-alpha.1` 作为运行时依赖，`typescript`/`@types/node` 为 devDependencies；`npm test` 109 项、`npm run typecheck`（strict）通过；`npm run check` 串起 typecheck + test + 文档链接 + 密钥扫描。
 - **运行边界与已知限制**：
   - 当前 local runner 依赖 `ghcr.io/hanc00l/mirrorstrike-container:base`，并挂载宿主机 Node 26、DSH、`node_modules` 与 `src/supervisor`；容器内 Supervisor 经官方 SDK stdio JSON-RPC 启动/驱动受管 DSH runtime（`sdk-app` profile），**已移除 LlmProxy 与旧 `agent-runner.ts`**；
   - 模型由 DSH 原生适配器直连配置端点（`configs/runs/local-lab-default.json` 的 `model`）；容器出站按 `IP:port` 精确放行目标与模型端点，并通过 `--add-host` 固定模型 IPv4；模型 key 注入容器环境（D9；建议使用限额测试 key）；
