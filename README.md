@@ -21,7 +21,7 @@
 - **第一阶段总结与第二阶段构想（主复盘文档）**：[docs/records/phase1-retrospective-and-future.md](docs/records/phase1-retrospective-and-future.md)
 - **Phase 2 路线图**：[docs/spec/03-roadmap.md](docs/spec/03-roadmap.md)
 - **P2-M2 研究方案草案（真实靶场版，待批准）**：[docs/spec/05-p2-m2-research-plan.md](docs/spec/05-p2-m2-research-plan.md)
-- **验证报告**：[Stage A](docs/reports/phase0-stage-a-results.md) · [Stage 0.5 与代理修复](docs/reports/phase0-stage05-results.md) · [Stage 0.6](docs/reports/phase0-stage06-results.md) · [P2-M1.0 技术验证](docs/reports/p2-m1-readiness-validation.md) · [P2-M1 验收](docs/reports/p2-m1-acceptance-results.md) · [M1c/M1d 结果](docs/reports/p2-m1-oracle-metrics-results.md) · [P2-M1 总收口](docs/reports/p2-m1-closure.md) · [O3 真机重跑](docs/reports/p2-m2-o3-rerun.md) · [目录/配置收敛与 hosted 准备](docs/reports/p2-m2-convergence-hosted-prep.md) · [M2a 准备](docs/reports/p2-m2-m2a-prep.md)
+- **验证报告**：[Stage A](docs/reports/phase0-stage-a-results.md) · [Stage 0.5 与代理修复](docs/reports/phase0-stage05-results.md) · [Stage 0.6](docs/reports/phase0-stage06-results.md) · [P2-M1.0 技术验证](docs/reports/p2-m1-readiness-validation.md) · [P2-M1 验收](docs/reports/p2-m1-acceptance-results.md) · [M1c/M1d 结果](docs/reports/p2-m1-oracle-metrics-results.md) · [P2-M1 总收口](docs/reports/p2-m1-closure.md) · [O3 真机重跑](docs/reports/p2-m2-o3-rerun.md) · [目录/配置收敛与 hosted 准备](docs/reports/p2-m2-convergence-hosted-prep.md) · [M2a 准备](docs/reports/p2-m2-m2a-prep.md) · [运行预注册](docs/reports/p2-m2-run-registration.md)
 
 ## 目录与外部资产（摘要）
 
