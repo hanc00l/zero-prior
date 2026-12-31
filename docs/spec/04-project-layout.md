@@ -82,7 +82,7 @@
 - 文档目录规范化（2026-12-31）：`docs/` 重组为 `spec/`、`records/`、`reports/`、`references/`、`archive/` 五类，删除 `zero-prior-design.md` 重定向占位；全库链接与 `prior-art.md` 本地路径已同步，规范见 [docs/README.md](../README.md)。
 - 本地测试环境接入（2026-12-31）：远端 pvlbench 升级为四题（01–04）；`src/targets/local-lab.ts` 对齐题单/附件/启停/提交/健康检查与账本清洁检查，CLI 新增 `health/challenges/attachments/attachment/start/close/submit --challenge`；用法与安全纪律见 [references/local-test-env.md](../references/local-test-env.md)。
 - P2-M1.0 技术验证（2026-12-31）：A 路线 SDK JSON-RPC 运行时探针通过（1 次模型请求、0 额外模型步、无 LlmProxy）；自然法则 Oracle 容器夹具 2 阳性 + 4 阴性通过；见 [reports/p2-m1-readiness-validation.md](../reports/p2-m1-readiness-validation.md)。
-- P2-M1 实施进度（2026-12-31）：**M1a**（`@deepseek-ai/dsh-sdk-client`、`typescript`/`@types/node`、`tsconfig.json` strict、`typecheck`、lockfile）与 **M1b**（`src/supervisor/entry.ts`、`src/contract/cases.ts`；删除 `src/host/llm-proxy.ts` 与 `agent-runner.ts`；容器内 SDK Supervisor + 模型端点 `IP:port` 白名单）完成；**lab-01（3 flags）+ lab-04（1 flag）验收通过**（见 [reports/p2-m1-acceptance-results.md](../reports/p2-m1-acceptance-results.md)）。**M1c**（`src/oracle/natural-law.ts` 接入 stage06 O3、删除 `pwn-verifier.ts`；夹具 2 阳性 + 4 阴性）与 **M1d**（`run-metrics` 时间窗/parseErrors/metricsValid 硬化 + 7 单测；`scripts/check-docs|check-secrets` 质量门 + 3 单测）完成；O3 真实题目未端到端重跑；见 [reports/p2-m1-oracle-metrics-results.md](../reports/p2-m1-oracle-metrics-results.md)。
+- P2-M1 实施进度（2026-12-31）：**M1a**（`@deepseek-ai/dsh-sdk-client`、`typescript`/`@types/node`、`tsconfig.json` strict、`typecheck`、lockfile）与 **M1b**（`src/supervisor/entry.ts`、`src/contract/cases.ts`；删除 `src/host/llm-proxy.ts` 与 `agent-runner.ts`；容器内 SDK Supervisor + 模型端点 `IP:port` 白名单）完成；**lab-01（3 flags）+ lab-04（1 flag）验收通过**（见 [reports/p2-m1-acceptance-results.md](../reports/p2-m1-acceptance-results.md)）。**M1c**（`src/oracle/natural-law.ts` 接入 stage06 O3、删除 `pwn-verifier.ts`；夹具 2 阳性 + 4 阴性）与 **M1d**（`run-metrics` 时间窗/parseErrors/metricsValid 硬化 + 7 单测；`scripts/check-docs|check-secrets` 质量门 + 3 单测）完成；O3 真实题目未端到端重跑；见 [reports/p2-m1-oracle-metrics-results.md](../reports/p2-m1-oracle-metrics-results.md)。P2-M1 于 2026-12-31 总收口并快进合并到发布分支 `v0.1.0`（收口与发布记录见 [reports/p2-m1-closure.md](../reports/p2-m1-closure.md)）。
 - Git 初始化与发布规范（2026-12-31）：建立本地仓库与 `v0.1.0` / `v0.1.0-test` 分支（当前 `v0.1.0-test`），加入 MIT `LICENSE`、完善 `.gitignore`、补充 `configs/*-example.yaml` 样例；分支策略见 [AGENTS.md](../../AGENTS.md) §6 与 [configs/README.md](../../configs/README.md)。
 
 ---
@@ -246,6 +246,6 @@
 
 ## 7. 待用户拍板
 
-1. P2-M1 已按 §2/§3 实施 M1a–M1d，并通过 lab-01（3 flags）+ lab-04（1 flag）验收与 Oracle 夹具；O3 真实题目重跑、P2-M1 总收口与是否合并发布待用户确认。
+1. P2-M1 已于 2026-12-31 按精简验收口径收口并合并到 `v0.1.0`；O3 真机重跑、目录收敛与 P2-M2 待用户明确批准。
 2. `git init`、`tsconfig.json`（strict）、依赖/锁文件、`scripts/check-docs.ts` / `check-secrets.ts` 均已完成。
 3. `empty/` 仍暂时保留；平台附件接口已接入，`/opt/mirrorstrike/test-attach` 本地副本、`configs/runs/` 与 `tasks/` 的替换排期待定。

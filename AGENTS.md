@@ -13,7 +13,7 @@
 ## 1. 项目定位与当前阶段
 
 - Zero-Prior：**零方法先验，零虚假反馈**（Zero method prior. Zero false feedback.）。人给意图、价值、约束与通往现实的桥；Agent 拥有中间的一切；Trace 与外部真值让自由保持诚实。
-- **当前阶段：P2-M1 实现收尾**（用户已批准 P2-M1 实现与精简验收：lab-01 目标 3 flags、lab-04 目标 1 flag，02/03 暂不测）。M1a–M1d 已完成并通过本地验证；P2-M1 总收口、合并发布与后续里程碑仍按 Spec Gate 等待用户确认。
+- **当前阶段：P2-M1 已收口并合并到发布分支 `v0.1.0`**（用户已批准 P2-M1 实现与精简验收：lab-01 目标 3 flags、lab-04 目标 1 flag，02/03 暂不测）。M1a–M1d 已完成并通过本地验证；收口记录见 [docs/reports/p2-m1-closure.md](docs/reports/p2-m1-closure.md)；后续里程碑仍按 Spec Gate 等待用户明确批准。
 - 未获用户明确批准的范围，**禁止**新增/修改运行代码、启动或操作靶场、运行新 Agent 实验、向远端发送 start/close/kill；用户说“继续”默认指继续细化方案，不构成执行授权。实现完成后停下汇报，待批准再进入下一里程碑。
 
 ## 2. 先读什么（按顺序）
@@ -76,4 +76,4 @@ node src/cli/phase0.ts health
 find src tests scripts dsh -type f \( -name '*.ts' -o -name '*.mjs' \) -exec wc -l {} + | awk '$1 > 500 && $2 != "total"'
 ```
 
-Git：本地分支 `v0.1.0`（发布）、`v0.1.0-test`（开发，当前 checkout）；`main` 为空树远端默认分支。P2-M1 的 M1a–M1d 已完成；总收口与发布待用户确认。
+Git：本地分支 `v0.1.0`（发布，已含 P2-M1 收口）、`v0.1.0-test`（开发，当前 checkout）；`main` 为空树远端默认分支。后续提交继续只加在 `v0.1.0-test`，再按发布策略合并。

@@ -67,4 +67,4 @@
 
 ## 8. 结论
 
-**P2-M1 的运行时主干与 01/04 验收 smoke 通过**：A 路线（官方 SDK JSON-RPC 受管 DSH runtime 子进程）、无 LlmProxy、按 case 网络白名单、账本清洁检查与早停时序均在真实容器 + 远程平台上验证。M1c/M1d 剩余切片继续按计划推进后再做完整 P2-M1 收口。
+**P2-M1 的运行时主干与 01/04 验收 smoke 通过**：A 路线（官方 SDK JSON-RPC 受管 DSH runtime 子进程）、无 LlmProxy、按 case 网络白名单、账本清洁检查与早停时序均在真实容器 + 远程平台上验证。M1c/M1d 剩余切片后续已补齐（见 [p2-m1-oracle-metrics-results.md](p2-m1-oracle-metrics-results.md)），P2-M1 已于 2026-12-31 总收口并合并到 `v0.1.0`（见 [p2-m1-closure.md](p2-m1-closure.md)）。
