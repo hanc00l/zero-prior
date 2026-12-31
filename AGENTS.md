@@ -31,7 +31,7 @@
 ## 3. 仓库与外部资产边界
 
 - 入库：`src/`、`dsh/`、`tests/`、`configs/`、`scripts/`、`docker/`（hosted 打包脚手架）、`docs/`、`README.md`、`AGENTS.md`、`LICENSE`。
-- 不入库：`runs/`（每轮产物）、凭据、GT 明文、知识库副本、题目答案、运行期 `dsh-home/`（旧 `empty/` 掩码已删除，改用只读 tmpfs）。
+- 不入库：`runs/`（每轮产物）、`state/`（Agent 跨会话持久自我工作空间 `state/self-workspace/<pool>`，私有、`0700`、自治理，host 不预置模板）、凭据、GT 明文、知识库副本、题目答案、运行期 `dsh-home/`。
 - 配置文件：`configs/` 中不含凭据的实际配置可直接入库；含凭据/本机私有值的配置写入 `.gitignore`，并在同目录提供 `*-example.yaml` 样例（见 `configs/README.md`）。禁止把 token/key/答案写入任何配置文件。
 - **知识库不在本仓库**：权威共享位置是 `/opt/kb/kb-resource-dist`（与 mirrorStrike 兼容共用）；Zero-Prior 默认排除 `playbook-tsec`（benchmark 专项策略，绝不进 Agent 世界）；容器内经白名单逐目录只读挂载到 `/opt/kb`。禁止把 KB 或 `playbook-tsec` 复制进仓库或 Agent 工作区；测“原生先验”（范式 I）时须用 `include` 白名单剥离按 CVE/题索引的资料（默认全挂会引入同源题解，见审核报告）。
 - 外部项目只读：`/opt/mirrorstrike`、`/opt/mirrorstrike-container`、`/opt/dsh`、`/opt/kb/*` 以及远端靶场仓库 `/home/ubuntu/pentest-vulhub-lab` 等禁止修改；**运维例外（2026-12-31 用户授权）**：host 侧在实验需要时可按 `docs/references/local-test-env.md` §9 自行运维（启停/重置账本/换 flag；不改题目/平台源码，解题 Agent 容器仍禁止接触远端宿主机/Docker/flag 文件）；本地资料路径见 `docs/references/prior-art.md` §11。
@@ -66,7 +66,7 @@
 
 ```bash
 wc -l AGENTS.md      # 必须 ≤ 200
-npm test             # node --test tests/（当前 79 个单测，均在 tests/unit/ 下）
+npm test             # node --test tests/（当前 84 个单测，均在 tests/unit/ 下）
 npm run typecheck    # tsc --noEmit（strict）
 npm run check        # typecheck + test + 文档链接 + 密钥/GT 明文扫描
 npm run oracle:gate  # 自然法则 Oracle 上岗夹具（2 阳性 + 6 阴性含 /proc 侧信道 + 故障/超时三态与零残留硬断言）
@@ -85,4 +85,5 @@ Git：本地分支 `v0.1.0`（发布，已含 P2-M1 收口）、`v0.1.0-test`（
 - **上下文纯度**：`sdk-app` 默认会注入桌面助手模板（progress-updates、present 卡片等）与管理工具（plugin_manager/schedule/ask_user_question 等），已在 `dsh/zero-prior.patch.yml` 禁用；每轮 runner 写入 `manifest.promptPurity`（`checkPromptPurity` 白名单核验），必须为 `clean=true` 才代表可供性与声明一致。
 - **Human Bridge v0**：默认关闭（`bridge: false`）；显式开启时模型获得 `bridge_request` 工具（六类能力请求，非步骤审批），人通过 `node scripts/bridge.ts list|reply ...` 在 `runs/<id>/bridge-events.jsonl` 回复。第三方请求硬拒，不伪造人类回复。
 - **自我经验检索**：显式 `recall: true` 时提供 `recall` 工具供 Agent 只读检索本轮自身 session 轨迹；`fsPrimitives: true` 时提供 `read/write/edit`（无 `applyPatch`）。
+- **持久自我工作空间（Earned Prior 土壤）**：默认关闭；显式 `--memory-pool <name>` 时挂载 `state/self-workspace/<pool>`（0700）到容器 `/persist` 跨会话保留，池内只放 Agent 自写字节（锁与谱系外置），manifest `memory` 记录 pre/post 哈希与 `initiallyEmpty`（分析与统计须区分原生起步轮与继承轮）。结果见 [self-memory-persistence-results.md](docs/reports/self-memory-persistence-results.md)。
 - 思想记录见 [nonhuman-perspective-and-blackboard-architecture.md](docs/records/nonhuman-perspective-and-blackboard-architecture.md)。

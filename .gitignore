@@ -11,8 +11,9 @@ configs/*.local.json
 *.key
 *.pem
 
-# 运行期临时目录（旧 empty/ 掩码已移除，改用只读 tmpfs）
+# 运行期临时目录（旧 empty/ 掩码已移除，改用只读 tmpfs）与 Agent 持久自我工作空间（私有，不入库）
 dsh-home/
+state/
 
 # Hosted 镜像构建临时上下文（含凭据，绝不入库）
 .hosted-context/

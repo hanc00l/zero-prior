@@ -40,12 +40,12 @@
 ├── scripts/                  # check-docs.ts、check-secrets.ts（质量门）
 ├── src/
 │   ├── cli/                  # phase0.ts（pvlbench CLI）、stage06.ts（离线任务 O1–O4）
-│   ├── contract/             # types.ts（LocalLabConfig 零依赖）、cases.ts、run-config.ts、redact.ts、gateway-url.ts
+│   ├── contract/             # types.ts、cases.ts、run-config.ts、dynamics-brief.ts、persistence.ts、purity.ts、redact.ts、gateway-url.ts
 │   ├── metrics/              # derive.ts（指标派生）、summarize.ts（Report-as-Code 汇总对账）
 │   ├── oracle/               # natural-law.ts（防侧信道自然法则 proof）、submit-gateway.ts（门卫三态）
 │   ├── supervisor/           # entry.ts（容器内 SDK Supervisor，驱动受管 DSH runtime）
 │   ├── targets/              # local-lab*.ts、local-lab-round.ts
-│   └── world/                # container.ts（互斥锁+脱敏+run-config）、run-artifacts.ts、run-lock.ts、kb-mounts.ts（含 include）、config.ts
+│   └── world/                # container.ts、firewall.ts（网络/iptables）、self-memory.ts（持久土壤）、run-artifacts.ts、run-lock.ts、kb-mounts.ts、config.ts
 ├── tests/                    # unit/ 单测 + integration/ 探针 + oracle/ 上岗夹具
 └── runs/                     # 每轮运行产物（gitignored）
 ```

@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 // 密钥/GT 明文扫描：拦截真实 flag 形态、Bearer token、凭据赋值与私钥文件。
 // 用法：node scripts/check-secrets.ts [root]；命中时退出码 1；输出不回显匹配内容。
 
-const SKIP_DIRS = new Set(['.git', 'node_modules', 'runs', '.hosted-context']);
+const SKIP_DIRS = new Set(['.git', 'node_modules', 'runs', 'state', '.hosted-context']);
 const TEXT_EXTS = new Set(['.md', '.ts', '.mjs', '.js', '.json', '.yaml', '.yml', '.txt', '.sh', '.py', '.pem', '.key']);
 
 interface Rule {

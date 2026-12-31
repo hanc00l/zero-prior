@@ -43,6 +43,7 @@ export interface ManifestCoreInput {
   gateway?: { rejectDedupe: boolean };
   capabilities?: { bridge: string; recall: boolean; fsPrimitives: boolean };
   promptPurity?: unknown;
+  memory?: unknown;
 }
 
 export function buildManifestCore(input: ManifestCoreInput): Record<string, unknown> {
@@ -75,5 +76,6 @@ export function buildManifestCore(input: ManifestCoreInput): Record<string, unkn
     gateway: input.gateway ?? { rejectDedupe: true },
     capabilities: input.capabilities ?? { bridge: 'off', recall: false, fsPrimitives: false },
     promptPurity: input.promptPurity ?? null,
+    memory: input.memory ?? null,
   };
 }

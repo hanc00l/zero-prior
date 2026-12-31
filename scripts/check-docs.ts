@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 // 文档相对链接检查：扫描 Markdown 中 ](相对路径) 链接并验证目标存在。
 // 用法：node scripts/check-docs.ts [root]；死链时退出码 1。
 
-const SKIP_DIRS = new Set(['.git', 'node_modules', 'runs', '.hosted-context']);
+const SKIP_DIRS = new Set(['.git', 'node_modules', 'runs', 'state', '.hosted-context']);
 
 function collectMarkdown(dir: string, out: string[]): void {
   let entries;

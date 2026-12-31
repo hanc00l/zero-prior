@@ -70,6 +70,7 @@
 5. 状态重置：每轮新 Run 重建门卫状态；但**平台账本不因 start 清空**（按 flag 指纹保留已接受记录），host 必须在开跑前另行核对平台账本/进度为空（脏账本默认拒绝开跑；实现与重置流程见 `docs/references/local-test-env.md`）。
 6. **故障不判错且不污染重投（v1.2 新增硬不变量）**：即使配置了判错本地去重开关，unavailable 分支的纪律也永不改变——`verification_unavailable` **绝不写入** `rejectedSet` 或 `acceptedSet`（非平台 Evaluator 抛异常、返回 unavailable、自然法则验证器 runtime/spawn 故障同样适用）；同一候选随后再次提交必须重新触发外部 Oracle 验证，不得被 `already_rejected` 拦截；非平台 Evaluator 接口类型必须包含 `verification_unavailable` 三态。
 7. **`rejectDedupe` 判错本地去重开关（默认 `true`）**：默认开启时保留已判错同串本地拦截（回 `already_rejected`）；当 RunConfig 显式设 `rejectDedupe: false`（如范式 I 需要让模型面对纯平台判定动力学）时，host 不再做 `rejectedSet` 拦截，重复提交非 accepted 值每次真实触发外部判定并返回平台结果；无论开关为何，`run-config.json` 与 manifest `gateway.rejectDedupe` 如实记录。
+8. **跨会话自我工作空间（`memoryPool`，可选默认关闭）**：当 RunConfig/CLI 显式声明 `memoryPool`（合法 slug）时，runner 挂载跨会话持久私有目录 `state/self-workspace/<pool>`（`0700`、gitignored、池级互斥锁）到容器 `/persist`；**池目录内只允许 Agent 自己写入的字节，host 不预置模板/README、锁与元数据外置**；Brief `data` 行仅客观陈述“`/persist` 跨会话保留、其中已有内容来自前序会话写入”（纯动力学，禁止写“笔记/总结”等方法建议），不启用时不挂载也不写该句。`run-config.json` 记 `memory{pool,containerMount}`；manifest 记 `memory{pool,containerMount,initiallyEmpty,pre,post}`（`pre/post` 为 `{sha256,fileCount,totalBytes,symlinkCount,exists}` 内容指纹，计算时不跟随符号链接）。**分账纪律**：`initiallyEmpty=true` 为原生土壤起步轮，`initiallyEmpty=false` 为继承自生成经验轮，分析时两类必须分开，不可混算或把继承土壤的轮当作原生零先验轮。
 
 ## 4. 早停时序契约（硬验收不变量）
 

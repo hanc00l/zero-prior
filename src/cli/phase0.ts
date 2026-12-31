@@ -5,6 +5,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { LocalLabTarget, errorMessage, entryUrlFromAddress, type Phase0Config } from '../targets/local-lab.ts';
 import { buildBrief, resolveCase, type RuleFactArm } from '../contract/cases.ts';
 import { buildDynamicsBrief, type DynamicsProfile } from '../contract/dynamics-brief.ts';
+import { validateMemoryPoolName } from '../contract/persistence.ts';
 import { runTargetRound } from '../targets/local-lab-round.ts';
 import { runContainerDsh } from '../world/container.ts';
 import { loadLocalLabConfig } from '../world/config.ts';
@@ -144,6 +145,9 @@ async function cmdAgent(config: Phase0Config, args: string[]): Promise<void> {
   const bridge = args.includes('--bridge');
   const recall = args.includes('--recall');
   const fsPrimitives = args.includes('--fs-primitives');
+  const memRaw = argValue(args, '--memory-pool');
+  const memoryPool = memRaw !== undefined ? validateMemoryPoolName(memRaw) : null;
+  const persistEnabled = memoryPool !== null;
   const dynamicsRaw = argValue(args, '--dynamics');
   let prompt: string;
   let contractExemption: string | null = argValue(args, '--contract-exemption') ?? null;
@@ -153,14 +157,14 @@ async function cmdAgent(config: Phase0Config, args: string[]): Promise<void> {
     if (resolved.mode === 'offline-platform') fail('--dynamics currently supports online flag cases');
     const built = buildDynamicsBrief({
       goalFlags, entryUrl: resolved.entryUrl, networkAllow: resolved.networkAllow, minutes, kbMounted,
-      rejectDedupe, profile: dynamicsRaw as DynamicsProfile, contractExemption: contractExemption ?? undefined,
+      rejectDedupe, profile: dynamicsRaw as DynamicsProfile, contractExemption: contractExemption ?? undefined, persistEnabled,
     });
     prompt = built.brief;
     contractExemption = built.contractExemption;
   } else {
     prompt = buildBrief({
       caseName: resolved.name, goalFlags, entryUrl: resolved.entryUrl, networkAllow: resolved.networkAllow,
-      minutes, mode: resolved.mode, arm, briefKind: resolved.briefKind, inputPath: resolved.inputPath, kbMounted,
+      minutes, mode: resolved.mode, arm, briefKind: resolved.briefKind, inputPath: resolved.inputPath, kbMounted, persistEnabled,
     });
   }
   // 按 case 覆盖题号/入口/网络白名单（lab-01=3 flags；lab-04=1 flag；lab-02/03 为离线平台题）。
@@ -194,7 +198,7 @@ async function cmdAgent(config: Phase0Config, args: string[]): Promise<void> {
     ...(delegation ? { delegation } : {}),
     allowDirtyLedger: args.includes('--allow-dirty-ledger'),
     ...(setupWorkspace ? { setupWorkspace } : {}),
-    rejectDedupe, bridge, recall, fsPrimitives,
+    rejectDedupe, bridge, recall, fsPrimitives, memoryPool,
     ...(contractExemption ? { contractExemption } : {}),
   });
   console.log(JSON.stringify(summary, null, 2));

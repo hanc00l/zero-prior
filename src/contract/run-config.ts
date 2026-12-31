@@ -69,6 +69,7 @@ export interface EffectiveRunConfigInput {
   oracleKind: string;
   rejectDedupe?: boolean;
   capabilities?: { bridge: boolean; recall: boolean; fsPrimitives: boolean };
+  memoryPool?: string | null;
 }
 
 export interface EffectiveRunConfig {
@@ -87,6 +88,7 @@ export interface EffectiveRunConfig {
   oracleKind: string;
   rejectDedupe: boolean;
   capabilities: { bridge: boolean; recall: boolean; fsPrimitives: boolean };
+  memory: { pool: string | null; containerMount: string };
 }
 
 /** 生成落盘的每轮 run-config.json 内容；绝不包含任何凭据值。 */
@@ -123,5 +125,6 @@ export function buildEffectiveRunConfig(config: LocalLabConfig, input: Effective
     oracleKind: input.oracleKind,
     rejectDedupe: input.rejectDedupe ?? true,
     capabilities: input.capabilities ?? { bridge: false, recall: false, fsPrimitives: false },
+    memory: { pool: input.memoryPool ?? null, containerMount: '/persist' },
   };
 }

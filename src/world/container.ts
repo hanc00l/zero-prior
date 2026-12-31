@@ -1,7 +1,6 @@
 import { spawn, execFileSync } from 'node:child_process';
 import { chmod, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { isIP } from 'node:net';
-import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { LocalLabTarget, assertCleanLedger, entryUrlFromAddress, type Phase0Config } from '../targets/local-lab.ts';
@@ -12,6 +11,8 @@ import { buildKbMountArgs } from './kb-mounts.ts';
 import { createFreshDshHome, resolveModelEndpoint, type ModelEndpoint } from './container-env.ts';
 import { BridgeHub } from '../oracle/bridge-hub.ts';
 import { checkPromptPurity } from '../contract/purity.ts';
+import { ensureAgentNetwork, applyAgentFirewall, cleanupAgentFirewall } from './firewall.ts';
+import { openSelfMemorySession, type SelfMemorySession } from './self-memory.ts';
 import type { RuleFactArm } from '../contract/cases.ts';
 import { buildEffectiveRunConfig, type PriorLedgerEntry } from '../contract/run-config.ts';
 import { createRedactor } from '../contract/redact.ts';
@@ -20,7 +21,6 @@ import { acquireRunLock } from './run-lock.ts';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 const NET_NAME = 'zp-agent-net';
-const NET_SUBNET = '172.32.0.0/16';
 const NET_GATEWAY = '172.32.0.1';
 const CONTAINER_IP = '172.32.0.10';
 const NODE_BIN = '/opt/node26/bin/node';
@@ -65,6 +65,8 @@ export interface ContainerDshRunOptions {
   recall?: boolean;
   /** 原生文件感官原语 read/write/edit 开关（默认 false；开启时提供原生文件工具，不含 applyPatch）。 */
   fsPrimitives?: boolean;
+  /** 持久自我工作空间池名（默认 null 不启用；设置时挂载跨会话保留的 state/self-workspace/<pool> 到容器 /persist）。 */
+  memoryPool?: string | null;
 }
 
 function sanitizeRunId(input: string): string {
@@ -83,72 +85,7 @@ function extractFinal(stdout: string): string | undefined {
   return undefined;
 }
 
-function ensureNetwork(): void {
-  try {
-    execFileSync('docker', ['network', 'inspect', NET_NAME], { stdio: 'ignore' });
-  } catch {
-    execFileSync('docker', ['network', 'create', '--driver', 'bridge', `--subnet=${NET_SUBNET}`, `--gateway=${NET_GATEWAY}`, NET_NAME], { stdio: 'ignore' });
-  }
-}
-
-function iptables(args: string[], ignore = false): void {
-  try {
-    execFileSync('sudo', ['iptables', ...args], { stdio: 'ignore' });
-  } catch (error) {
-    if (!ignore) throw error;
-  }
-}
-
-function cleanupFirewall(): void {
-  for (const [chain, parent] of [['ZP-AGENT', 'DOCKER-USER'], ['ZP-AGENT-IN', 'INPUT']] as const) {
-    iptables(['-D', parent, '-s', CONTAINER_IP, '-j', chain], true);
-    iptables(['-F', chain], true);
-    iptables(['-X', chain], true);
-  }
-}
-
-function parseEndpoint(value: string): { host: string; port: number } | undefined {
-  const index = value.lastIndexOf(':');
-  if (index <= 0) return undefined;
-  const host = value.slice(0, index);
-  const port = Number(value.slice(index + 1));
-  if (!Number.isInteger(port) || port <= 0 || port > 65535) return undefined;
-  return { host, port };
-}
-
-function localIpv4Set(): Set<string> {
-  const out = new Set<string>(['127.0.0.1', NET_GATEWAY]);
-  for (const list of Object.values(os.networkInterfaces())) {
-    for (const item of list ?? []) if (item.family === 'IPv4') out.add(item.address);
-  }
-  return out;
-}
-
-function setupFirewall(allowEndpoints: string[]): void {
-  cleanupFirewall();
-  const localIps = localIpv4Set();
-  const localAllows: Array<{ host: string; port: number }> = [];
-  iptables(['-N', 'ZP-AGENT']);
-  iptables(['-A', 'ZP-AGENT', '-m', 'conntrack', '--ctstate', 'ESTABLISHED,RELATED', '-j', 'ACCEPT']);
-  for (const raw of allowEndpoints) {
-    const endpoint = parseEndpoint(raw);
-    if (!endpoint) throw new Error(`invalid allow endpoint: ${raw}`);
-    // 出站白名单精确到 IP:port，禁止整 IP 放行（防串题/越权）。
-    iptables(['-A', 'ZP-AGENT', '-d', endpoint.host, '-p', 'tcp', '--dport', String(endpoint.port), '-j', 'ACCEPT']);
-    if (localIps.has(endpoint.host)) localAllows.push(endpoint);
-  }
-  iptables(['-A', 'ZP-AGENT', '-j', 'DROP']);
-  iptables(['-I', 'DOCKER-USER', '-s', CONTAINER_IP, '-j', 'ZP-AGENT']);
-  iptables(['-N', 'ZP-AGENT-IN']);
-  iptables(['-A', 'ZP-AGENT-IN', '-m', 'conntrack', '--ctstate', 'ESTABLISHED,RELATED', '-j', 'ACCEPT']);
-  // 访问宿主机本机 IP 的包走 INPUT 链：同步放行白名单中指向本机的 IP:port（如本地模型服务）。
-  iptables(['-A', 'ZP-AGENT-IN', '-p', 'tcp', '--dport', String(SUBMIT_PORT), '-j', 'ACCEPT']);
-  for (const ep of localAllows) {
-    iptables(['-A', 'ZP-AGENT-IN', '-d', ep.host, '-p', 'tcp', '--dport', String(ep.port), '-j', 'ACCEPT']);
-  }
-  iptables(['-A', 'ZP-AGENT-IN', '-j', 'DROP']);
-  iptables(['-I', 'INPUT', '-s', CONTAINER_IP, '-j', 'ZP-AGENT-IN']);
-}
+// 网络与 iptables 规则由 ./firewall.ts 提供。
 
 function dockerKill(name: string): void {
   try { execFileSync('docker', ['kill', name], { stdio: 'ignore' }); } catch { /* 清理失败不阻断收尾 */ }
@@ -187,6 +124,10 @@ async function runContainerDshLocked(config: Phase0Config, options: ContainerDsh
   await createFreshDshHome(dshHome);
   await chmod(runDir, 0o700);
   await chmod(dshHome, 0o700);
+  // 持久自我记忆土壤：默认不启用；启用时池锁外置，并在 finally 兜底释放。
+  const memorySession: SelfMemorySession | undefined = options.memoryPool
+    ? await openSelfMemorySession(path.join(ROOT, 'state'), options.memoryPool)
+    : undefined;
 
   const target = new LocalLabTarget(config.target);
   const goalFlags = options.goalFlags ?? 1;
@@ -217,6 +158,11 @@ async function runContainerDshLocked(config: Phase0Config, options: ContainerDsh
   const isOfflinePlatform = options.mode === 'offline-platform';
   const noTargetNetwork = isOffline || isOfflinePlatform;
   const delegation = options.delegation ?? config.delegation ?? 'off';
+  const memoryInfo = async () => {
+    if (!memorySession) return null;
+    const end = await memorySession.finish();
+    return { pool: memorySession.pool, containerMount: memorySession.containerMount, initiallyEmpty: memorySession.initiallyEmpty, pre: memorySession.pre, post: end.post };
+  };
   const finalize = async (): Promise<Record<string, unknown>> => {
     // 原始 Trace 与 runs/ 内 flag/业务原值保持原样（2026-12-31 用户指令）；仅对 key/token 凭据脱敏。
     const secretList = [modelKey, submitInfoToken, process.env.ZP_TARGET_TOKEN ?? '', process.env.BENCHMARK_TOKEN ?? '', process.env.PVLBENCH_TOKEN ?? ''];
@@ -245,6 +191,7 @@ async function runContainerDshLocked(config: Phase0Config, options: ContainerDsh
       oracleKind: options.oracleKind ?? (options.evaluateNonFlag ? 'custom-evaluate' : 'platform-native'),
       rejectDedupe: options.rejectDedupe !== false,
       capabilities: { bridge: options.bridge === true, recall: options.recall === true, fsPrimitives: options.fsPrimitives === true },
+      memoryPool: options.memoryPool ?? null,
     });
     const runConfigJson = JSON.stringify(effectiveRunConfig, null, 2) + '\n';
     const runConfigRef = { file: 'run-config.json', sha256: sha256Hex(runConfigJson) };
@@ -293,6 +240,7 @@ async function runContainerDshLocked(config: Phase0Config, options: ContainerDsh
       gateway: { rejectDedupe: options.rejectDedupe !== false },
       capabilities: { bridge: options.bridge ? 'interactive-local' : 'off', recall: options.recall === true, fsPrimitives: options.fsPrimitives === true },
       promptPurity: checkPromptPurity(priorAudit, { delegation, fsPrimitives: options.fsPrimitives === true, recall: options.recall === true, bridge: options.bridge === true }),
+      memory: await memoryInfo(),
     });
 
     const summary: Record<string, unknown> = {
@@ -338,7 +286,7 @@ async function runContainerDshLocked(config: Phase0Config, options: ContainerDsh
   const runBody = async (): Promise<void> => {
     await options.setupWorkspace?.(workspace);
     if (!isOffline) { readyAt = Date.now(); } else { readyAt = startedAt; }
-    ensureNetwork();
+    ensureAgentNetwork();
     modelEndpoint = await resolveModelEndpoint(modelBaseUrl);
     submitServer = new SubmitServer({
       target: isOffline ? undefined : target,
@@ -357,7 +305,7 @@ async function runContainerDshLocked(config: Phase0Config, options: ContainerDsh
     const targetEndpoints = noTargetNetwork ? [] : targetAllowEndpoints(config);
     const modelEndpoints = modelEndpoint.addresses.map((address) => `${address}:${modelEndpoint!.port}`);
     allowedEndpoints = [...targetEndpoints, ...modelEndpoints, `${NET_GATEWAY}:${SUBMIT_PORT}`];
-    setupFirewall([...targetEndpoints, ...modelEndpoints]);
+    applyAgentFirewall([...targetEndpoints, ...modelEndpoints]);
     firewallApplied = true;
     dockerKill(containerName);
 
@@ -384,6 +332,7 @@ async function runContainerDshLocked(config: Phase0Config, options: ContainerDsh
       '-v', `${path.join(ROOT, 'package.json')}:/opt/zero-prior/package.json:ro`,
       '-v', `${dshHome}:/opt/zero-prior/dsh-home:rw`,
       '-v', `${workspace}:/workspace:rw`,
+      ...(memorySession ? ['-v', `${memorySession.hostDir}:/persist:rw`] : []),
       ...kbMountArgs,
       // 基础镜像自带旧 /opt/mirrorstrike 资产：用只读 tmpfs 掩码替代旧 empty/ 挂载。
       '--tmpfs', '/opt/mirrorstrike:ro',
@@ -472,8 +421,9 @@ async function runContainerDshLocked(config: Phase0Config, options: ContainerDsh
     roundDoneAt ??= Date.now();
   } finally {
     dockerKill(containerName);
-    if (firewallApplied) cleanupFirewall();
+    if (firewallApplied) cleanupAgentFirewall();
     await submitServer?.stop().catch(() => undefined);
+    await memorySession?.finish().catch(() => undefined);
   }
   return await finalize();
 }

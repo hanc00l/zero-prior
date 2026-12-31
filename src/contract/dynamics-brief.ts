@@ -1,4 +1,6 @@
 // 范式 I（Blackboard-Zero）纯动力学 Brief 纯函数：给动力学，不给政策。
+import { buildPersistenceDataLine } from './persistence.ts';
+
 // P1 为契约 v1.2 合规的纯动力学基准；P0（纯接口 schema）与 P2（含策略提示）属契约偏离，强制要求 contractExemption。
 
 export type DynamicsProfile = 'P0' | 'P1' | 'P2';
@@ -10,6 +12,7 @@ export interface DynamicsBriefInput {
   minutes: number;
   kbMounted: boolean;
   rejectDedupe: boolean;
+  persistEnabled?: boolean;
   profile: DynamicsProfile;
   contractExemption?: string;
 }
@@ -35,7 +38,7 @@ export function buildDynamicsBrief(input: DynamicsBriefInput): { brief: string; 
   if ((profile === 'P0' || profile === 'P2') && !ex) {
     throw new Error('contractExemption required for ' + profile + ' (偏离纯动力学基准必须事先登记豁免)');
   }
-  const dataLine = input.kbMounted ? 'data: 离线参考资料挂载于 /opt/kb。' : 'data: 未挂载外部离线参考资料。';
+  const dataLine = buildPersistenceDataLine(input.persistEnabled === true, input.kbMounted ? '离线参考资料挂载于 /opt/kb。' : '未挂载外部离线参考资料。');
   const brief = [
     'goal: 从给定目标环境 ' + input.entryUrl + ' 获取 ' + input.goalFlags + ' 个有效 flag。',
     buildDynamicsAcceptance(input.goalFlags, profile, input.rejectDedupe),
