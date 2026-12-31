@@ -2,6 +2,7 @@
 // 平台凭据只在内存持有；hosted 模式下读入后立即从 process.env 删除，防止任何子进程继承。
 
 import { readFile, stat } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { LocalLabTarget } from '../targets/local-lab.ts';
@@ -35,6 +36,21 @@ export function makeLocalLabClientFactory(baseUrl: string, token: string) {
   );
 }
 
+export const DEFAULT_HOSTED_MODEL_KEY_FILE = '/etc/zero-prior/model-key';
+
+/** 纯函数：模型 key 文件解析优先级 --model-key-file > ZP_MODEL_KEY_FILE > hosted 默认烘焙路径（存在时）。 */
+export function resolveModelKeyFile(
+  cliFile: string | undefined,
+  envFile: string | undefined,
+  hosted: boolean,
+  defaultFile = DEFAULT_HOSTED_MODEL_KEY_FILE,
+): string | undefined {
+  if (cliFile) return cliFile;
+  if (envFile) return envFile;
+  if (hosted && existsSync(defaultFile)) return defaultFile;
+  return undefined;
+}
+
 export async function main(argv = process.argv.slice(2)): Promise<number> {
   const modeRaw = argValue(argv, '--mode') ?? (process.env.ZP_RUN_MODE === 'hosted' ? 'hosted' : 'local');
   if (modeRaw !== 'local' && modeRaw !== 'hosted') throw new Error('invalid --mode: ' + modeRaw);
@@ -59,7 +75,7 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
   if (!platformBaseUrl || !platformToken) throw new Error('BENCHMARK_BASE_URL and BENCHMARK_TOKEN are required');
 
   // 模型 key：hosted 只认烘焙的 0600/0400 文件；local 从 host env ZP_MODEL_API_KEY 读取。
-  const keyFile = argValue(argv, '--model-key-file') ?? process.env.ZP_MODEL_KEY_FILE;
+  const keyFile = resolveModelKeyFile(argValue(argv, '--model-key-file'), process.env.ZP_MODEL_KEY_FILE, mode === 'hosted');
   let modelApiKey = '';
   if (keyFile) {
     const st = await stat(keyFile);

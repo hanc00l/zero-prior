@@ -328,7 +328,7 @@ data: <若有附件：题目附件已下载至工作目录 input/ 下：<文件�
 
 ## 7. hosted all-in-one 镜像最小方案（≤3 GiB、含密不入库、entrypoint 直驱）
 
-现状 [../../docker/hosted/Dockerfile](../../docker/hosted/Dockerfile) 与 [../../docker/hosted/README.md](../../docker/hosted/README.md) 仅为脚手架（镜像未构建）。MVP 目标镜像方案：
+构建位置更新（2026-12-31 用户指示 A 切片）：正式专用 Dockerfile 在容器仓库新增为 `/opt/mirrorstrike-container/container/Dockerfile.zero-prior-hosted`（自包含复刻 tsec 托管工具层、移除 PG/Redis 服务端与 mirrorStrike 物料、BuildKit secret 烘 key），详见 [../../docker/hosted/README.md](../../docker/hosted/README.md)。原脚手架 [../../docker/hosted/Dockerfile](../../docker/hosted/Dockerfile) 已退役。原设计目标要点：
 
 1. **基础镜像**：复用本地正在用的靶场容器基座 `ghcr.io/hanc00l/mirrorstrike-container:base`（已含常用 Kali/渗透工具）或在构建机本地 build 时验证其压缩体积；在其上叠加：
    - Node `v26.15.1`（与当前宿主一致，支持直接运行可擦除 `.ts` 与 `node:zlib` 的 zstd）；
