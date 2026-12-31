@@ -14,7 +14,8 @@ docs/
 │   ├── 02-human-bridge.md               # L1 原则补充 + 远期愿景
 │   ├── 03-roadmap.md                    # Phase 2 路线图与验收门
 │   ├── 04-project-layout.md             # 工程组织与架构（P2-M1 实施依据）
-│   └── 05-p2-m2-research-plan.md        # P2-M2 研究方案草案（真实靶场版，待批准）
+│   ├── 05-p2-m2-research-plan.md        # P2-M2 研究方案（真实靶场版）
+│   └── 06-p2-m3-plan.md                 # P2-M3 受控对照方案草案（含 P2-M4 前置评估，待批准）
 ├── records/                             # 非规范记录（可追加更新）
 │   ├── phase1-retrospective-and-future.md  # 第一阶段总结、审计与 Phase 2 构想
 │   ├── exposure-log.md                  # 本地题接触记录（防过拟合）
@@ -50,7 +51,8 @@ docs/
 | [spec/02-human-bridge.md](spec/02-human-bridge.md) | L1 原则补充 + 远期愿景 | Human Bridge 六能力、协议与物理动作愿景、Phase 0 关闭与第三方红线边界 |
 | [spec/03-roadmap.md](spec/03-roadmap.md) | Phase 2 路线图 | P2-M0～M4 里程碑、退出验收门、tsec 双形态既定约束、不做清单 |
 | [spec/04-project-layout.md](spec/04-project-layout.md) | 工程组织与架构 | 仓库边界、推荐目录与模块分层、质量门、KB 外置、现有→目标迁移映射；P2-M1 已按此实施 M1a/M1b |
-| [spec/05-p2-m2-research-plan.md](spec/05-p2-m2-research-plan.md) | P2-M2 方案（草案 v0.2，待批准） | 真实靶场版：pvlbench 批次与运维、Model Prior Atlas、H4 消融、自发分工观察、暴露限制；**不自建题池** |
+| [spec/05-p2-m2-research-plan.md](spec/05-p2-m2-research-plan.md) | P2-M2 方案（v0.2，已执行） | 真实靶场版：pvlbench 批次与运维、Model Prior Atlas、H4 消融、自发分工观察、暴露限制；**不自建题池** |
+| [spec/06-p2-m3-plan.md](spec/06-p2-m3-plan.md) | P2-M3 方案（草案，待批准） | mirrorStrike 受控对照设计、就绪度、任务集限制（无未见留出）、P2-M4 前置评估与审批点 |
 
 ### 3.2 非规范记录（records/）
 
@@ -79,6 +81,7 @@ docs/
 | [reports/p2-m2-m2c-delegation-results.md](reports/p2-m2-m2c-delegation-results.md) | P2-M2 M2c 分工观察 | tool-only 4 轮（lab-04×2 + lab-01 5-flags×2）；全部 0 子代理调用/0 子会话；P-06 强线索 |
 | [reports/p2-m2-m2d-confirmation-results.md](reports/p2-m2-m2d-confirmation-results.md) | P2-M2 M2d 确认批 | lab-04/01 新随机实例 A/B 各 1；4/4 解出、0 错误提交；方向与练习批不一致；H4 未确认 |
 | [reports/p2-m2-interim-report.md](reports/p2-m2-interim-report.md) | Phase 2 中期研究汇报 | 20 轮总表、H4 未获支持、P-06 支持、Atlas、暴露/限制、下一步建议 |
+| [reports/p2-m2-closure.md](reports/p2-m2-closure.md) | P2-M2 收口报告 | 交付物、H4/分工/Atlas 结论、预算/运维、发布状态、限制与下一阶段就绪度 |
 
 ### 3.4 参考背景（references/）
 
