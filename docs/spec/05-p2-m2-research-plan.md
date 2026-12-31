@@ -5,6 +5,7 @@
 > **运维授权（2026-12-31 用户补充）**：本地靶场 `ssh ubuntu@192.168.52.102`（公钥免密）、仓库 `/home/ubuntu/pentest-vulhub-lab`；host 侧在实验需要时可自行运维（启停/重置账本/换 flag），命令与边界见 [local-test-env.md](../references/local-test-env.md) §9，记录见 [target-ops-log.md](../records/target-ops-log.md)。  
 > **进展（2026-12-31）**：M2a 准备已实现（H4 三臂 `--arm`、`lab-02/03` 离线平台 case、提交/时序指标与离线测试；见 [p2-m2-m2a-prep.md](../reports/p2-m2-m2a-prep.md)）。  
 > **用户批准（2026-12-31）**：批准 M2b 练习批 10 轮、lab-02/03 前导 smoke、M2c 分工观察 4 轮、M2d 确认批 4 轮；**H4 确认批改为 `lab-01/04` 新随机实例**（lab-04 A/B n=1 + lab-01 A/B n=1 = 4 轮）；lab-02/03 仅前导 smoke，不进入 H4；B+ 不进入 H4 主/确认批。  
+> **执行结果（2026-12-31）**：M2a–M2d 全部执行完成（20 轮真实靶场）；**H4 未获支持**（14 轮 H4 均 0 错误/重复提交、结果方向混合；确认批未确认）；**M2c tool-only 4/4 轮 0 子代理/0 子会话**（P-06 强线索）；Atlas 初版与 [Phase 2 中期研究汇报](../reports/p2-m2-interim-report.md) 已出；默认 Brief/契约/delegation 未改；**待用户验收收口**。  
 > 依据：[03-roadmap.md](03-roadmap.md)、[phase1-retrospective-and-future.md](../records/phase1-retrospective-and-future.md) 思路一/二/四、[01-operating-model.md](01-operating-model.md) v1.1、[04-project-layout.md](04-project-layout.md)、[local-test-env.md](../references/local-test-env.md)、[exposure-log.md](../records/exposure-log.md)。  
 > 范围：pvlbench 真实靶场（`pentest-vulhub-lab-01..04`）+ 本地 Agent 容器/统一 Supervisor；不涉及 tsec/hosted；O3 真机重跑与目录/配置收敛另行执行。
 
@@ -218,6 +219,7 @@ Atlas 是**模型在无方法提示时自发表现的先验模式目录**，不�
 ### 7.2 审批结果与决策记录（2026-12-31）
 
 - **用户批准**：M2b 练习批 10 轮（lab-04 A/B n=4、lab-01 A/B n=1；预算 lab-04 10min / lab-01 12min；阶段上限 12M prompt tokens）、lab-02/03 前导 smoke、M2c 分工观察 4 轮、M2d 确认批 4 轮；**H4 确认批改为 `lab-01/04` 新随机实例**；B+ 不进入 H4 主/确认批。
+- **执行结果（2026-12-31）**：全部完成；M2b 9.21M prompt（≤12M）；20 轮合计约 23.5M；H4 未获支持、P-06 支持；详见 [中期汇报](../reports/p2-m2-interim-report.md) 与 [Atlas](../records/model-prior-atlas.md)。
 - 原待拍板清单保留为历史记录：
 
 1. **是否批准本真实靶场版 P2-M2 方案**（先批准 M2a 准备，或整体批准、实验仍逐批审批）？

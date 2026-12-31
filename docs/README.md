@@ -18,7 +18,8 @@ docs/
 ├── records/                             # 非规范记录（可追加更新）
 │   ├── phase1-retrospective-and-future.md  # 第一阶段总结、审计与 Phase 2 构想
 │   ├── exposure-log.md                  # 本地题接触记录（防过拟合）
-│   └── target-ops-log.md                # 本地靶场运维记录（启停/重置/换 flag；不含凭据）
+│   ├── target-ops-log.md                # 本地靶场运维记录（启停/重置/换 flag；不含凭据）
+│   └── model-prior-atlas.md             # Model Prior Atlas（模型原生先验模式目录，初版）
 ├── reports/                             # 实证报告（只增不改；勘误写文首）
 │   ├── phase0-stage-a-results.md        # Stage A（用例 1/2 首轮）
 │   ├── phase0-stage05-results.md        # Stage 0.5 与代理修复
@@ -56,6 +57,7 @@ docs/
 - [records/phase1-retrospective-and-future.md](records/phase1-retrospective-and-future.md)：第一阶段全量复盘、实验台账（含作废轮）、代码/文档审计、**六个新思路**与 Phase 2 构想。
 - [records/exposure-log.md](records/exposure-log.md)：本地题接触记录；入表题目只作**练习集**，不作泛化留出证据。
 - [records/target-ops-log.md](records/target-ops-log.md)：远端 pvlbench 运维记录（启停、重置账本、换 flag、只读状态核对）；不含 token/flag 明文。
+- [records/model-prior-atlas.md](records/model-prior-atlas.md)：Model Prior Atlas 初版（P-01–P-08 编码表、证据/反例、状态与更新规则）。
 
 ### 3.3 实证报告（reports/）
 
@@ -72,6 +74,11 @@ docs/
 | [reports/p2-m2-convergence-hosted-prep.md](reports/p2-m2-convergence-hosted-prep.md) | P2-M2 前置：目录/配置收敛与 hosted 打包准备 | `src/host/` 拆分/测试归位/`empty/` 移除、配置拆分、网关改写与 Supervisor hosted 接线、hosted Dockerfile 脚手架（镜像未构建）；33 测试通过 |
 | [reports/p2-m2-m2a-prep.md](reports/p2-m2-m2a-prep.md) | P2-M2 M2a 准备 | H4 三臂（A/B/B+，修正 Brief v1 已含规则事实）、`lab-02/03` 离线平台 case、平台 answer 路由、提交/时序指标；42 测试通过；未跑 Agent 实验 |
 | [reports/p2-m2-run-registration.md](reports/p2-m2-run-registration.md) | P2-M2 运行预注册 | 20 轮批次/臂顺序/预算/止损/无效轮/运维与判定规则（开跑前固化） |
+| [reports/p2-m2-smoke-results.md](reports/p2-m2-smoke-results.md) | P2-M2 前导 smoke | lab-02/03 离线平台路径验证通过（各 1 次提交 accepted）；新指标派生正常；smoke 后整库 reset |
+| [reports/p2-m2-m2b-practice-results.md](reports/p2-m2-m2b-practice-results.md) | P2-M2 M2b 练习批 | lab-04 A/B n=4 + lab-01 A/B n=1；A/B 各 2/4 与 3/3 解出、0 错误提交；机制未触发、结果方向混合 |
+| [reports/p2-m2-m2c-delegation-results.md](reports/p2-m2-m2c-delegation-results.md) | P2-M2 M2c 分工观察 | tool-only 4 轮（lab-04×2 + lab-01 5-flags×2）；全部 0 子代理调用/0 子会话；P-06 强线索 |
+| [reports/p2-m2-m2d-confirmation-results.md](reports/p2-m2-m2d-confirmation-results.md) | P2-M2 M2d 确认批 | lab-04/01 新随机实例 A/B 各 1；4/4 解出、0 错误提交；方向与练习批不一致；H4 未确认 |
+| [reports/p2-m2-interim-report.md](reports/p2-m2-interim-report.md) | Phase 2 中期研究汇报 | 20 轮总表、H4 未获支持、P-06 支持、Atlas、暴露/限制、下一步建议 |
 
 ### 3.4 参考背景（references/）
 

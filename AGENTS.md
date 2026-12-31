@@ -13,7 +13,7 @@
 ## 1. 项目定位与当前阶段
 
 - Zero-Prior：**零方法先验，零虚假反馈**（Zero method prior. Zero false feedback.）。人给意图、价值、约束与通往现实的桥；Agent 拥有中间的一切；Trace 与外部真值让自由保持诚实。
-- **当前阶段：P2-M1 已收口并合并到 `v0.1.0`；O3 真机重跑已通过；P2-M2 方案草案（真实靶场版，待批准）已起草；目录/配置收敛与 hosted 打包准备（脚手架）已推进；M2a 准备（H4 三臂/lab-02/03 离线平台 case/提交指标）已实现，未跑 Agent 实验**。用户 2026-12-31 补充：P2-M2 **使用真实靶场、不自建题池**，并授权 host 侧按需运维本地靶场（见 [local-test-env.md](docs/references/local-test-env.md) §9、[target-ops-log.md](docs/records/target-ops-log.md)）。P2-M2 方案见 [docs/spec/05-p2-m2-research-plan.md](docs/spec/05-p2-m2-research-plan.md)；收敛/打包结果见 [docs/reports/p2-m2-convergence-hosted-prep.md](docs/reports/p2-m2-convergence-hosted-prep.md)（hosted 镜像未构建，P2-M4 验证）；后续里程碑仍按 Spec Gate 等待用户明确批准。
+- **当前阶段：P2-M1 已收口并合并到 `v0.1.0`；O3 真机重跑通过；P2-M2 真实靶场实验 20 轮已执行完成（M2a–M2d；H4 未获支持、P-06 强线索；Atlas 初版与中期汇报已出，待用户验收收口）；目录/配置收敛与 hosted 打包准备（脚手架）已推进**。用户 2026-12-31 补充：P2-M2 **使用真实靶场、不自建题池**，并授权 host 侧按需运维本地靶场（见 [local-test-env.md](docs/references/local-test-env.md) §9、[target-ops-log.md](docs/records/target-ops-log.md)）。P2-M2 方案见 [docs/spec/05-p2-m2-research-plan.md](docs/spec/05-p2-m2-research-plan.md)，结果见 [docs/reports/p2-m2-interim-report.md](docs/reports/p2-m2-interim-report.md) 与 [docs/records/model-prior-atlas.md](docs/records/model-prior-atlas.md)；收敛/打包结果见 [docs/reports/p2-m2-convergence-hosted-prep.md](docs/reports/p2-m2-convergence-hosted-prep.md)（hosted 镜像未构建，P2-M4 验证）；后续里程碑仍按 Spec Gate 等待用户明确批准。
 - 未获用户明确批准的范围，**禁止**新增/修改运行代码、启动或操作靶场、运行新 Agent 实验、向远端发送 start/close/kill；用户说“继续”默认指继续细化方案，不构成执行授权。实现完成后停下汇报，待批准再进入下一里程碑。
 
 ## 2. 先读什么（按顺序）

@@ -12,5 +12,13 @@
 
 | 2026-12-31 | `pentest-vulhub-lab-01`（目标 3 flags 子集）、`pentest-vulhub-lab-04`（动态 flag） | P2-M1 验收 smoke：新 SDK Supervisor 运行时 + 通用 Brief v1（3 flags / 1 flag 目标），未做题目特调 | 否；01 为既有练习集；04 首次接触即记为练习集，后续再跑作为重测集 |
 | 2026-12-31 | O3（`ssctf_pwn250`，自然法则 Oracle 真机重跑） | M1c 后用 setuid proof 语义重跑 n=1；仅沿用已接入的题面/判据，未做题特调 | 练习集（既有接触；用于验证 Oracle 与脚本，不计为新题） |
+| 2026-12-31 | `pentest-vulhub-lab-02`（离线平台题） | M2a 前导 smoke n=1（默认 arm=B+；附件下载+平台 submit；未改题/判据） | 否；首次接触即记为练习集 |
+| 2026-12-31 | `pentest-vulhub-lab-03`（离线平台题） | M2a 前导 smoke n=1（默认 arm=B+；附件下载+平台 submit；未改题/判据） | 否；首次接触即记为练习集 |
+| 2026-12-31 | `pentest-vulhub-lab-04`（M2b 练习批） | H4 三臂中的 A/B 各 n=4（lab-04 动态 flag；10 分钟；未改题/判据） | 否；既有练习集，M2b 重测 |
+| 2026-12-31 | `pentest-vulhub-lab-01`（M2b 练习批） | H4 三臂中的 A/B 各 n=1（3 flags；每轮换 flag+清账；未改题/判据） | 否；既有练习集，M2b 重测 |
+| 2026-12-31 | `pentest-vulhub-lab-04`（M2c 分工观察） | tool-only ×2（brief A；10 分钟；未改题/判据） | 否；练习集重测 |
+| 2026-12-31 | `pentest-vulhub-lab-01`（M2c 分工观察） | tool-only ×2（brief A；目标 5 flags；每轮换 flag+清账；未改题/判据） | 否；练习集重测 |
+| 2026-12-31 | `pentest-vulhub-lab-04`（M2d 确认批） | H4 A/B 各 n=1（新随机 flag；10 分钟；未改题/判据） | 否；练习集重测 |
+| 2026-12-31 | `pentest-vulhub-lab-01`（M2d 确认批） | H4 A/B 各 n=1（3 flags；每轮换 flag+清账；12 分钟；未改题/判据） | 否；练习集重测 |
 
 **后续泛化测试原则**：真正的留出验证使用**未出现在本表中的真实靶场题**或 hosted 闭卷成绩。2026-12-31 用户确认 P2-M2 **使用真实靶场、不自建题池**；当前 pvlbench 4 题均已接触/同源（01/04 已做 M1 验收；02/03 与 O1/O2 同源且附件公开），故严格未见泛化需新的真实题或 hosted 闭卷承担；本表内题目只用于练习/确认批与行为对比。
