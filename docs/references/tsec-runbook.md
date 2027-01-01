@@ -26,7 +26,7 @@
 
 ### 2.1 只读检查平台题号与当前状态（只发 `GET`，不改平台任何状态）
 
-在已 `export BENCHMARK_BASE_URL` 和 `BENCHMARK_TOKEN` 的 shell 中运行（已在本地仿真平台实测通过）：
+在已 `export BENCHMARK_BASE_URL` 和 `BENCHMARK_TOKEN` 的 shell 中运行（已在本地仿真平台与真实 tsec 平台实测通过；真实六题实跑见 [六题报告](../reports/tsec-real-local-6task-run-results.md)）：
 
 ```bash
 node --input-type=module -e "
@@ -43,6 +43,7 @@ for (const c of list) console.log(c.unique_code + '\t' + (c.correct_flag_count ?
 
 - 输出列依次为：`题号`、`已确认 flag 数/总 flag 数`、`平台是否已完成`、`环境状态`（如 `running` / `available`）。
 - 若看到大量非预期 `running` 题目：先人工确认是不是自己上一轮残留或别人正在跑；**不确定归属时不要贸然全局 close**。
+- **真实 tsec 实测事实（2027-01-01 六题 local）**：题单无 `attachments`/`download_urls`，`GET /attachments/` 为 404；`start` 返回 `{unique_code, container_addr}`，离线附件题由 `start` 后的题目容器 HTTP 服务提供（如 `bctf2026-04` 的 nginx 提供 `FileBox.apk`）；并发 `start` 会分配不同地址，且每次 `start` 地址可能变化（以运行时 `run-manifest.json` 的 `scope` 为准）；刚 `start` 后目标可能需等数秒才可连接（runner 90s 探活覆盖）。
 
 ## 3. 标准启动命令与策略速查
 
@@ -142,6 +143,6 @@ for (const c of codes) {
 
 ## 5. 收尾与对账纪律
 
-- **local 开卷记录**：每轮真实 tsec local 接触过的题号、日期、是否出 flag，按仓库规范补记到 `docs/records/exposure-log.md`（本地仿真假题不用记）。
+- **local 开卷记录**：每轮真实 tsec local 接触过的题号、日期、是否出 flag，按仓库规范补记到 `docs/records/exposure-log.md`（本地仿真假题不用记）；2027-01-01 首轮六题已登记。
 - **分数口径**：本轮真实贡献看 `gainedFlagsTotal` 与 manifest `tsec.gainedCorrect = max(0, finalCorrect - initialCorrect)`；平台账本上开跑前已有的 `initialCorrect` 不是本轮 Agent 挣来的，不能算成本轮增量功劳；`initialCorrect > 0` 说明平台账本跨轮保留，解读单题表现时要区分。
 - **hosted 闭卷终审**：只看平台官方最终结果/分数，不从 stdout/TLS/日志侧路偷运中间状态；**不拿单轮闭卷分数改 prompt 或策略常量**。如需调整策略，改 `src/scheduler/policy.ts` 常量形成新版本候选包（递增版本、重新冻结镜像与配置哈希）再整体送审。

@@ -75,7 +75,7 @@
 | 购买提示 | `GET /openapi/v1/challenges/hint?unique_code=<code>` | query | **MVP 恒禁用，代码路径不开放** |
 | 事件流 | `GET /openapi/v1/run/events` | — | hosted 不可用/不依赖；MVP 不依赖 |
 
-> **真实 tsec 字段与附件交付核对（2026-12-31 R0 审计，只读本机缓存/日志）**：真实 tsec 题单缓存字段为 `unique_code/description/difficulty/level/total_score/flag_count/correct_flag_count/is_completed/container_status/container_addr`，**未观测到 `attachments`/`download_urls`**；离线附件题通过 `start` 后题目容器提供（历史轨迹为容器 nginx 下载），题面说“下载附件”。因此 host 侧附件预下载仅在平台显式返回 `attachments`/`download_urls` 时生效（pvlbench 兼容路径）；真实 tsec 离线题依赖 Brief `data` 中的公开题面 + `scope` 容器地址由 Agent 自行取附件。R1/R2 需再核对当前平台。
+> **真实 tsec 字段与附件交付核对（2026-12-31 R0 审计，只读本机缓存/日志）**：真实 tsec 题单缓存字段为 `unique_code/description/difficulty/level/total_score/flag_count/correct_flag_count/is_completed/container_status/container_addr`，**未观测到 `attachments`/`download_urls`**；离线附件题通过 `start` 后题目容器提供（历史轨迹为容器 nginx 下载），题面说“下载附件”。因此 host 侧附件预下载仅在平台显式返回 `attachments`/`download_urls` 时生效（pvlbench 兼容路径）；真实 tsec 离线题依赖 Brief `data` 中的公开题面 + `scope` 容器地址由 Agent 自行取附件。R1/R2 需再核对当前平台。**2027-01-01 真实 local 六题实跑核对**：题单仍无 `attachments`/`download_urls`；`start` 返回 `{unique_code, container_addr}`（离线附件题 `bctf2026-04` 返回 nginx 地址并提供 `FileBox.apk`）；并发 `start` 分配不同地址且每次可能变化；host 预下载路径未触发，Agent 经授权 `scope` 地址自行取附件，未触发 `no_target_or_attachment`。详见 [六题实跑报告](../reports/tsec-real-local-6task-run-results.md)。
 
 **提交回执映射表**（对应契约三态 + 限流/重复）：
 
