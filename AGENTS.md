@@ -67,10 +67,11 @@
 
 ```bash
 wc -l AGENTS.md      # 必须 ≤ 200
-npm test             # node --test tests/（当前 136 个单测，均在 tests/unit/ 下）
+npm test             # node --test tests/（当前 145 个单测，均在 tests/unit/ 下）
 npm run typecheck    # tsc --noEmit（strict）
 npm run check        # typecheck + test + 文档链接 + 密钥/GT 明文扫描
 npm run oracle:gate  # 自然法则 Oracle 上岗夹具（2 阳性 + 6 阴性含 /proc 侧信道 + 故障/超时三态与零残留硬断言）
+node scripts/audit-tsec-run.ts <run-dir>   # 离线审计 runs/<dir>（脱敏，输出 audit.json 与红线/警告清单，不联网）
 # 本地测试环境只读检查（health 无需 token；challenges 需 host 环境变量 token）
 node src/cli/phase0.ts health
 # 远端靶场运维（2026-12-31 用户授权；先确认无人占用并记 target-ops-log；命令与边界见 local-test-env §9）
