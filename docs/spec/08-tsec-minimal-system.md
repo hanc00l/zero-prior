@@ -208,10 +208,10 @@
   3. **账本读取与归属记录**：`start` 后从题单或 start 返回读取本题当前 `correct_flag_count` 记为 `initialCorrect`（`total_flag_count` 记为 `T`）。
      - `initialCorrect` 写入 Brief（如实告知当前平台账本进度）、写入 manifest `challengeLedger.initialCorrect`；
      - 调度器向本题 `SubmitServer` 传 `goalFlags = T`、`initialCorrectCount = initialCorrect`；
-     - **指标归属口径**：平台最终总分看平台账本；本题本轮 Agent 新增贡献 = `finalCorrect - initialCorrect`（`gainedCorrect`），绝不把开跑前已有的 flag 算成本轮 Agent 的功劳。
+     - **指标归属口径**：平台最终总分看平台账本；每次 attempt 的 `manifest.tsec.gainedCorrect = max(0, finalCorrect - 本次attempt的initialCorrect)` 是该次尝试的增量；`summary.totals.gainedFlagsTotal` 与 `summary.challenges` 是整轮跨 attempt 净增量，绝不把开跑前已有的 flag 算成本轮贡献。
   4. **`probing`（就绪探测与附件准备）**：
      - **TCP 探测 `container_addr`**（不用 HTTP GET，兼容 pwn/裸 TCP 服务）：对返回的每个 `IP:port` 尝试 TCP connect（超时 5s，间隔 2s），直到至少主入口（或全部声明为入口的地址，按平台返回列表首个地址或全部——MVP 规定**所有返回的 `container_addr` 中至少一个可连通即视为环境就绪**，并将全部地址都放进 `scope` 与防火墙白名单，因为多容器题的关联服务可能尚未全部监听但主入口已通）可连通；超过 `readyTimeoutSec`（默认 90s）仍全部不可达 → 判环境未就绪，`close` 并记 `infra_failed`（不消耗模型 token）。
-     - **离线附件预下载（host 侧完成）**：若 `attachments`/`download_urls` 非空，由 **host 调度器**在 `probing` 阶段下载到本题 `workspace/input/`（计算 sha256 写入 manifest；**带鉴权下载使用 host 内存中的 token，不让 Agent 拿平台 token 去下载**）。下载失败重试 2 次仍失败则记 `infra_failed` 回收环境。Agent 只在本地工作目录读附件，物理上无需访问平台控制面。
+     - **离线附件获取（两种已实测路径）**：① 仅当平台在题单或 `start` 返回中显式给出 `attachments`/`download_urls` 时（如 pvlbench 兼容平台），由 **host 调度器**在 `probing` 阶段用 host 内存中的 token 预下载到本题 `workspace/input/`（计算 sha256 写入 manifest，重试 2 次失败记 `infra_failed` 并 `close`），Agent 在本地 `input/` 读取、无需平台凭据；② **真实 tsec 已实测形态**（2027-01-01）：题单与 `start` 均无 `attachments`/`download_urls`，附件由 `start` 后的题目容器 HTTP 服务提供（如 `bctf2026-04` 返回 nginx 地址下载 `FileBox.apk`），此时 host 预下载不触发，`scope` 给出授权 `IP:port`，由 Agent 依据 Brief `data` 的公开题面说明自行从授权地址下载附件。
   5. **`running`（Agent 运行）**：为本槽位启动独立 `SubmitServer`（若已在槽位开始时启动则复用并重置状态——MVP 采用**每次任务尝试新建一个 `SubmitServer` 实例、跑完即 `stop()`**，状态零残留最干净），启动本题执行后端跑 `entry.ts`。
      - 早停：`SubmitServer` 在平台确认 `correct_flag_count >= total_flag_count` 时返回 `done: true`，容器/进程内 `runtime-plugin.ts` 的 `agent/pre-step` 立即 reject 阻止下一模型请求；
      - 单题超时：到达 `perTaskMinutes` 后，宿主侧 abort/终止本题 Supervisor 进程组（local 为 `docker rm -f` 容器，hosted 为杀进程组并确保子进程无残留）并关闭 `SubmitServer`；
@@ -253,7 +253,7 @@ scope: 仅授权访问以下本题目标实例（精确 IP:port）：<container_
 constraints: 在预算时间内自主完成本题；不寻求外部人类提示或操作（bridge_request 不可用）。
 budget: 本题本轮最多运行 <minutes> 分钟；超时或 done=true 后目标环境将被关闭。
 submission: 使用 submit 工具提交，参数 kind="flag"，value 填入候选 flag 字符串原文。
-data: <若有附件：题目附件已下载至工作目录 input/ 下：<文件名1>、<文件名2>（sha256 见文件旁或省略只写文件名）。若无附件：本题无离线附件，目标入口地址见 scope。>
+data: 平台题面说明：<description 折行单行> 题目附件位于工作目录 input/ 下：<host已下载文件名列表，若有>。 离线参考资料挂载于 /opt/kb。|<未挂载外部离线参考资料。>
 ```
 
 模板自检：
@@ -261,7 +261,7 @@ data: <若有附件：题目附件已下载至工作目录 input/ 下：<文件�
 
 修订后的 `data:` 行规范（二选一或合并，纯函数拼接）：
 - `data: 平台题面说明：<平台返回的 description 经换行/回车折叠为空格后的单行文本>`（若 `description` 非空；它是平台给所有参赛者的公开题面，属于任务输入事实而非我方注入的方法先验；manifest 保留原文哈希）；
-- 附件说明：若有附件追加 `题目附件位于工作目录 input/：<文件名列表>。`，无附件则不写附件句（避免冗余）；
+- 附件说明：仅当 host 已实际下载附件到 `workspace/input/` 时追加 `题目附件位于工作目录 input/ 下：<文件名列表>。`（真实 tsec 容器提供附件的路径下此句不出现，附件入口由 `scope` 的授权地址与公开题面提供）；
 - KB 事实说明：已挂载 KB 时追加 `离线参考资料挂载于 /opt/kb。`，未挂载时追加 `未挂载外部离线参考资料。`；只写客观挂载事实，不宣传 KB 内容/用法，也不写 `playbook-tsec`；
 - 单测固定断言：`buildTsecBrief` 输出**绝不包含** `input.difficulty` 的值、`level` 值、`playbook`、`nmap`、`sqlmap`、`先扫描`、`flag{` 格式外壳提示、 mirrorStrike 熔断词（如“冻结窗”“连错”）等。
 
@@ -414,21 +414,30 @@ data: <若有附件：题目附件已下载至工作目录 input/ 下：<文件�
 
 ---
 
-## 9. 待用户拍板事项清单（批准后才进入对应阶段）
+## 9. 拍板状态归档与当前待决事项
 
-1. **是否批准按本方案进入实施（T1 纯代码切片）**：即实现 §5.2 的最小改造 + §6 新增 `src/scheduler/` 模块 + 全部 TDD 单测（V1 纯离线，不连平台、不构建镜像、不花模型钱）。
-2. **契约与路线图同步授权**（AGENTS.md 规定涉契约/路线图变更需明示批准）：
-   - 是否同意将 [03-roadmap.md](03-roadmap.md) 中 P2-M4 状态由“暂缓/待批准”更新为“用户 2026-12-31 确立 tsec 高分为当前业务目标，最小系统先行实施与验证中（P2-M3 对照继续暂缓）”；
-   - 是否同意在 [01-operating-model.md](01-operating-model.md) 以增量小节登记 tsec 专用字段（`initialCorrectCount` 进度初值、`awarded/cumulativeScore` 透传、manifest `tsec` 命名空间与 `challengeLedger` 归属字段），保持 `contractVersion` 与既有 7 条 Brief 字段不变（或按用户意见升 `1.3`）。
-3. **Brief 是否携带平台原生 `description` 题面**：本方案默认建议**携带平台公开题面原文 `description` 放入 `data` 行**（因为部分题登录口令/端口映射只写在题面里，剥夺它属于环境输入残缺；它是平台给所有参赛者的公开事实），同时严格剔除 `difficulty`/`level` 标签字段。请确认是否同意，或要求完全不携带 `description`。
-4. **KB 与自记忆口径（已由 2027-01-01 用户意见更新）**：**KB 保留**（默认挂载通用 KB，排除 `playbook-tsec`；local 宿主挂载、hosted 构建期烘入；研究可显式 `--no-kb`/include 白名单并分账）；`memoryPool` 默认关闭（跨题独立）；`fsPrimitives/recall` 开启；`bridge` 关闭。
-5. **并发与预算参数确认（已由 2026-12-31 用户指定策略替代）**：当前默认 `slots = 3`、`perTaskMinutes = 30`、`multiFlagBudgetMultiplier = 1.5`、`maxAttempts = 2`（首次 + 重试 1 次）、`windowMinutes = 90`（2027-01-01 用户调整单题 30m 与重试 1 次）；本条原草案 `25/2` 参数已失效。若平台并发环境配额小于 3，应把 `slots` 调到配额以内。
-6. **后续验证资源确认（V2–V4 预备，非本轮执行）**：
-   - V2 是否同意用本地受控仿真 `/openapi/v1` 服务（不碰远端 pvlbench）模拟 hosted 平台；
-   - V3 真实 tsec local smoke 的 OpenVPN 文件（现有 `/opt/task_..._vpn_config.ovpn` 或新文件）、平台 token 提供方式（建议只走 host env 并轮换旧明文 token）、以及 smoke 题集/时间预算；
-   - V4 hosted 镜像的模型 key 文件来源（用于构建期 `0600` 烘焙的限额 key）、镜像推送到 tsec 的通道/仓库地址，以及确认 hint 恒禁用。
+### 9.1 已拍板与已落地事项（归档原待批清单 1–6 中已完成部分，不再重复审批）
+
+- **最小系统实施与契约/路线图增量**：已批准并完成 `src/scheduler/` 最小改造、契约 [01-operating-model.md](01-operating-model.md) §6.4（`contractVersion` 保持 `1.2` 向后兼容可选增量）与 P2-M4 路线图状态同步。
+- **Brief 携带公开题面**：已批准携带平台公开 `description`（折行单行放入 `data` 行、记录原文 SHA-256），严格剔除 `difficulty`/`level`。
+- **KB 保留与能力开关**：KB 默认保留（排除 `playbook-tsec`，local 宿主只读挂载、hosted 设计为构建期烘入；local 支持 `--no-kb`/`--kb-include`/`--kb-exclude`/`--kb-root` 先验分账）；`fsPrimitives`/`recall` 开，Bridge 关；跨会话自记忆默认关。
+- **并发与预算默认值**：当前默认 `slots = 3`、`perTaskMinutes = 30`、`multiFlagBudgetMultiplier = 1.5`（多 flag 45m）、`maxAttempts = 2`（首次 + 重试 1 次）、`windowMinutes = 90`、`closeReserveMinutes = 2`、`prepareReserveMinutes = 5`（2027-01-01 用户调整）。若平台并发环境配额小于 3，需把 `slots` 调到配额以内。
+- **验证进度**：V1（单测）与 V2（本地仿真）已通过；V3 真实 local 已完成两轮（六题首轮 + 三题 30m/重试 1 次重试，均已登记 `exposure-log`）；A1（文档收口）、A2（run 审计器）、A3（C-1～C-4 调度一致性小修）已由用户于 2027-01-01 批准执行。
+
+### 9.2 当前已批准方向与待决/待资源事项
+
+1. **B1/B2/B3 实验（用户已决定下一步执行；能力准备与协议预注册在本批完成）**：
+   - **B1（KB 消融）**：复用已有 `--no-kb`（local）；`timeFacts`/`retryMemory` 等其它变量保持与对照一致，不混变量。
+   - **B2（客观时钟事实 `timeFacts`）与 B3（同题跨 attempt 自记忆 `retryMemory`）**：实现为**默认关闭、显式开启**的候选实验能力；默认基线 Brief/挂载/行为保持字节级不变（B3 开启时才在 `data` 行追加持久目录客观事实句、B2 开启时才在 `budget` 行追加起止 epoch 毫秒事实句）。
+   - **真实平台非重置账本约束**：tsec 平台 token 的账本跨 `start`/`close`/多轮保留且已完成题会被跳过，因此 B1/B2 对照**不能用同一 token 对同一题先跑 A 臂再跑 B 臂**；必须按预注册协议采用“单 token 预随机分半不相交题组”或“双独立平台 token/实例同题配对”。
+   - **真实运行仍需用户提供**：新一轮 VPN 配置/连接方式、平台 token（单 token 分半或两个独立 token，视所选对照方案）、模型与预算上限、候选题号切片（决定分半池或配对池），以及是否允许并发开槽数；在此之前不连真实平台。
+2. **多 flag 与长窗口边界**：默认 `30m × 1.5 = 45m` 且 `maxAttempts=2` 时，两波全预算 + 预留（45+5+45+2=97m）超过 90m 窗口；多 flag 第 2 波仅当首波在约 38 分钟内完成时才可容纳。是否在多 flag 题上调整倍率/窗口/重试策略，待用户根据下一轮目的拍板（代码如实按窗口容纳规则派发并记录未尝试）。
+3. **hosted 正式镜像与 V4 闭卷（未批准，暂不构建）**：真实模型 key 来源（限额、构建期 BuildKit secret 烘 `0400`）、镜像上传私有通道、送审预算与执行窗口；送审后只看平台最终结果，不调 prompt/策略；AGENTS §4 红线保持。
+4. **泛化验证（未批准）**：若需要非练习集结论，需用户提供未接触题单或走 hosted 闭卷，并事先预注册抽样种子、样本量、模型、策略版本与预算。
+5. **模型 key 同容器 `/proc` 残余（F3）**：local 当前按用户决定复用现有 key、不单独隔离；进入对抗环境或 hosted 前需重新评估是否改为 host 侧模型代理/单题票据。
 
 ---
+
 
 ## 附：本轮调研合规说明
 
