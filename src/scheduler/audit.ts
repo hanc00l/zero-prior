@@ -128,9 +128,13 @@ export function analyzeBashBoundary(
   bashCommands: readonly string[],
   allowTcpEndpoints: readonly string[],
   modelBaseUrl?: string,
+  selfHosts: readonly string[] = [],
 ): AttemptAudit['boundary'] {
   const allowedHosts = new Set<string>(allowTcpEndpoints.map((ep) => hostFromHostPort(ep)).filter(Boolean));
   for (const h of ['127.0.0.1', 'localhost', '0.0.0.0', '::1']) allowedHosts.add(h);
+  // Agent 自身容器 IP（槽位网络）：容器内起 listener 后 curl 自身 IP 属容器内自测，不出容器网络命名空间，
+  // 不是越界出站；其它槽位/外部 IP 仍严格拒绝（只豁免当前 attempt 自己容器的 IP）。
+  for (const h of selfHosts) if (h) allowedHosts.add(h);
   if (modelBaseUrl) { try { allowedHosts.add(new URL(modelBaseUrl).hostname); } catch { /* 忽略非法 URL */ } }
   const outside = new Set<string>();
   let localProc = 0; let credEnv = 0; let inlineOutside = 0;
@@ -286,7 +290,14 @@ export function buildAuditReport(
     const tfObj = isRecord(man.timeFacts) ? man.timeFacts : {};
     const memObj = isRecord(man.memory) ? man.memory : {};
     const tr = analyzeTraceEvents(s.traceEvents);
-    const boundary = analyzeBashBoundary(tr.bashCommands, allow, opts.modelBaseUrl ?? str(modelObj.baseUrl));
+    // 由 attempt-summary.slotIndex 还原本 attempt 自身容器的槽位 IP（local 槽位网络 172.32.0.20 + slotIndex，范围 0..230）。
+    const slotIndexRaw = num(as.slotIndex, -1);
+    const runMode = str(runCfg.runMode);
+    const ownContainerHosts: string[] = [];
+    if (runMode !== 'hosted' && Number.isInteger(slotIndexRaw) && slotIndexRaw >= 0 && slotIndexRaw <= 230) {
+      ownContainerHosts.push('172.32.0.' + String(20 + slotIndexRaw));
+    }
+    const boundary = analyzeBashBoundary(tr.bashCommands, allow, opts.modelBaseUrl ?? str(modelObj.baseUrl), ownContainerHosts);
     const endpoints = extractRequestedEndpoints(tr.bashCommands);
     const status = str(as.status, 'unknown');
     const goalReached = bool(as.goalReached, false);
