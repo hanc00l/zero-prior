@@ -14,6 +14,7 @@ import { runTsecBenchmark } from './runner.ts';
 import { runLocalExecutor } from './executor-local.ts';
 import { runHostedExecutor } from './executor-hosted.ts';
 import { scrubProcessEnvironSecrets } from './environ-scrub.ts';
+import { loadProjectConfigFile, resolveLlmSettings } from './project-config.ts';
 import type { SchedulerDeps, TsecRunConfig } from './types.ts';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
@@ -83,21 +84,43 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
   }
   if (!platformBaseUrl || !platformToken) throw new Error('BENCHMARK_BASE_URL and BENCHMARK_TOKEN are required');
 
-  // 模型 key：hosted 只认烘焙的 0600/0400 文件；local 从 host env ZP_MODEL_API_KEY 读取。
+  // 项目配置文件（默认 <仓库根>/configs/project.yaml；--config 或 ZP_CONFIG_FILE 显式指定时缺失即报错）。
+  const explicitConfigPath = argValue(argv, '--config') ?? process.env.ZP_CONFIG_FILE;
+  const projectConfigPath = explicitConfigPath ? path.resolve(explicitConfigPath) : path.join(ROOT, 'configs', 'project.yaml');
+  const { projectConfig } = await loadProjectConfigFile(projectConfigPath, Boolean(explicitConfigPath));
+
+  // 模型 key 文件优先级最高（CLI --model-key-file / env ZP_MODEL_KEY_FILE / hosted 默认烘焙文件）。
   const keyFile = resolveModelKeyFile(argValue(argv, '--model-key-file'), process.env.ZP_MODEL_KEY_FILE, mode === 'hosted');
-  let modelApiKey = '';
+  let keyFileContents: string | undefined;
   if (keyFile) {
     const st = await stat(keyFile);
     if (mode === 'hosted' && (st.mode & 0o077) !== 0) {
       throw new Error('model key file permissions must be 0400 or 0600 (no group/other access): ' + keyFile);
     }
-    modelApiKey = (await readFile(keyFile, 'utf8')).trim();
-  } else {
-    modelApiKey = process.env.ZP_MODEL_API_KEY ?? '';
+    keyFileContents = (await readFile(keyFile, 'utf8')).trim();
   }
-  if (!modelApiKey) throw new Error(mode === 'hosted' ? 'hosted model key file required (--model-key-file)' : 'ZP_MODEL_API_KEY required');
 
-  const modelBaseUrl = argValue(argv, '--model-base-url') ?? process.env.ZP_MODEL_BASE_URL ?? 'https://api.deepseek.com/anthropic';
+  // 非 key 字段 CLI > env > 项目配置 llm 条目 > 默认；key 为 keyFile > ZP_MODEL_API_KEY > config.key > config.key_env。
+  const llm = resolveLlmSettings({
+    projectConfig,
+    cli: {
+      ...(argValue(argv, '--model-profile') ? { modelProfile: argValue(argv, '--model-profile') } : {}),
+      ...(argValue(argv, '--model-id') ? { modelId: argValue(argv, '--model-id') } : {}),
+      ...(argValue(argv, '--model-base-url') ? { modelBaseUrl: argValue(argv, '--model-base-url') } : {}),
+      ...(argValue(argv, '--model-provider') ? { modelProvider: argValue(argv, '--model-provider') } : {}),
+      ...(argValue(argv, '--model-reasoning-effort') ? { modelReasoningEffort: argValue(argv, '--model-reasoning-effort') } : {}),
+    },
+    env: process.env,
+    ...(keyFileContents !== undefined ? { keyFileContents } : {}),
+  });
+  const modelApiKey = llm.modelApiKey;
+  if (!modelApiKey) {
+    throw new Error(mode === 'hosted'
+      ? 'hosted model key file required (--model-key-file)'
+      : 'model API key required: fill key in ' + projectConfigPath + ' (llm entry) or export ZP_MODEL_API_KEY (or pass --model-key-file)');
+  }
+
+  const modelBaseUrl = llm.baseUrl;
   if (mode === 'hosted') {
     // 网关 fail-closed 预检：非 http://*.tsecbench.gw/... 直接拒绝启动。
     assertHostedGatewayUrl(rewriteGatewayUrl(modelBaseUrl, 'hosted'));
@@ -129,9 +152,9 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
     timeFacts: resolveBoolFlag(argv, '--time-facts', '--no-time-facts', process.env.BENCHMARK_TIME_FACTS),
     retryMemory: resolveBoolFlag(argv, '--retry-memory', '--no-retry-memory', process.env.BENCHMARK_RETRY_MEMORY),
     model: {
-      provider: process.env.ZP_MODEL_PROVIDER ?? 'deepseek-official',
-      model: argValue(argv, '--model-id') ?? process.env.ZP_MODEL_ID ?? 'deepseek-flash',
-      reasoningEffort: process.env.ZP_MODEL_REASONING_EFFORT ?? 'high',
+      provider: llm.provider,
+      model: llm.model,
+      reasoningEffort: llm.reasoningEffort,
       baseUrl: modelBaseUrl,
     },
     modelApiKey, platformBaseUrl, platformToken, runRootDir,

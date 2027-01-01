@@ -6,6 +6,8 @@ runs/
 .env.*
 !.env.example
 configs/credentials.yaml
+# 项目主配置文件（用户手工填入模型 key，绝不入库；模板见 configs/project-example.yaml）
+configs/project.yaml
 configs/*.local.yaml
 configs/*.local.json
 *.key

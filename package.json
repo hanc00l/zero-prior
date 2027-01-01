@@ -16,7 +16,8 @@
     "oracle:gate": "node tests/oracle/p2-m1-natural-law-probe.ts"
   },
   "dependencies": {
-    "@deepseek-ai/dsh-sdk-client": "^0.4.1-alpha.1"
+    "@deepseek-ai/dsh-sdk-client": "^0.4.1-alpha.1",
+    "yaml": "^2.9.1"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",

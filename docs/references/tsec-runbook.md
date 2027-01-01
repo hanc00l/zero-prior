@@ -18,7 +18,7 @@
 | 1 | 网络到靶场 | OpenVPN 已连接（`ip -br link` 可见 `tun*` 网卡，`ip route` 有靶场网段路由） | 平台内网自动可达，**不需要 OpenVPN** |
 | 2 | 平台凭据 | `BENCHMARK_BASE_URL`、`BENCHMARK_TOKEN` 已在 host shell export，token 有效（建议轮换旧 token） | 平台自动注入这两个变量，镜像内**不得预置** |
 | 3 | 平台无外部占用 | 确认当前无他人/其它脚本在打同一批题（执行 §2.1 只读检查看 `running` 状态） | 提交新评测轮前确认没有并行冲突轮次 |
-| 4 | 模型 key 与网关 | `ZP_MODEL_API_KEY` 已 export（不烘进 local 镜像）；`ZP_MODEL_BASE_URL`（默认 `https://api.deepseek.com/anthropic`）公网可达 | 镜像内 `0400` key 文件有效；模型 URL 经改写后能匹配 `http://*.tsecbench.gw/...`（不满足拒绝启动） |
+| 4 | 模型 key 与网关 | `ZP_MODEL_API_KEY` 已 export，或在本地私有项目配置 `configs/project.yaml` 的 `llm` 条目 `key` 手工填入 sk（均不烘进 local 镜像，配置文件说明见 [../../configs/README.md](../../configs/README.md)）；`base_url`（默认 `https://api.deepseek.com/anthropic`）公网可达 | 镜像内 `0400` key 文件有效；模型 URL 经改写后能匹配 `http://*.tsecbench.gw/...`（不满足拒绝启动） |
 | 5 | 镜像与本地资源 | local 独立镜像 `zero-prior-local:latest` 已在本地 Docker（**不压缩**）；磁盘 ≥10GB 空闲、内存足够 3 容器并发 | 专用托管镜像已构建、压缩包 `<3072 MB`、烘真实限额 key 且哈希已冻结 |
 | 6 | Docker 与防火墙权限 | `docker network ls` 可用 `zp-agent-net`（缺了 runner 会自动建）；当前用户可免密 `sudo iptables`（local 白名单依赖） | 不依赖 iptables（靠凭证域隔离） |
 | 7 | 切片范围确认 | `BENCHMARK_ONLY`（只选）与 `BENCHMARK_EXCLUDE`（排除）想清楚；**排除优先于白名单** | 由平台/提交参数注入同名变量 |
@@ -82,6 +82,7 @@ node src/scheduler/cli.ts --mode local \
   --run-dir "$PWD/runs/tsec-local-$(date +%Y%m%d-%H%M%S)"
 ```
 
+- **LLM 走项目配置文件（2027-01-01 新增）**：默认读取 `configs/project.yaml` 的 `llm` 段（本机私有、已 gitignore；模板 [../../configs/project-example.yaml](../../configs/project-example.yaml) 含预置 `deepseek` 条目，`key` 留空手工填 sk）。非 key 参数优先级 CLI（`--model-id`/`--model-base-url`/`--model-provider`/`--model-reasoning-effort`）> env `ZP_MODEL_*` > 配置文件 > 默认；模型 key 优先级 `--model-key-file`/`ZP_MODEL_KEY_FILE` > env `ZP_MODEL_API_KEY` > 配置 `key` > 配置 `key_env`。多 profile 选择用 `--model-profile <id>`（或 `ZP_MODEL_PROFILE` / 配置 `llm.default`）；指定其它配置文件用 `--config <路径>`（显式指定文件不存在时报错退出）。详见 [configs/README.md](../../configs/README.md)。
 - 本地仿真离线测试行为细节时，可用环境变量临时缩短时间（**仅测试用，正式跑分请用常量默认**）：
   例如 `BENCHMARK_WINDOW_MINUTES=5 BENCHMARK_PER_TASK_MINUTES=2 BENCHMARK_MAX_ATTEMPTS=1 BENCHMARK_ONLY='<某题>' node src/scheduler/cli.ts --mode local ...`。
 - local 自包含模式下，Agent 容器不挂载宿主代码/运行时、以宿主 uid/gid 运行、网关不改写、平台 token 不进入容器；但**默认只读挂载宿主 KB** 到 `/opt/kb`（排除 `playbook-tsec`）。镜像内的 `/usr/local/bin/nuclei` 适配脚本会在 Agent 未指定 `-t`/`-templates` 时默认使用 `/opt/kb/nuclei-templates` 并加 `-duc`（禁联网更新检查），避免官方 nuclei 默认报 `no templates provided`；Agent 显式指定模板路径时原样执行。用 `--no-kb` 可显式关闭 KB（先验分账/对照）；`--kb-root`、`--kb-include`、`--kb-exclude`（或 `ZP_KB_ROOT`/`ZP_KB_INCLUDE`/`ZP_KB_EXCLUDE`）可调整范围。

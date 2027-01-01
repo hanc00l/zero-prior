@@ -18,6 +18,7 @@
 - **宪法 v2.0（7 条不变量）**：[docs/spec/00-charter.md](docs/spec/00-charter.md)
 - **接口契约 v1.2**：[docs/spec/01-operating-model.md](docs/spec/01-operating-model.md)
 - **tsec 运行与应急手册（轻量，面向人/运维查阅）**：[docs/references/tsec-runbook.md](docs/references/tsec-runbook.md)
+- **项目配置文件（LLM 参数与模型 key）**：[configs/README.md](configs/README.md)（入库模板 [configs/project-example.yaml](configs/project-example.yaml)；本机私有 `configs/project.yaml` 已 gitignore，手工填 sk）
 - **tsec 审计与 local 就绪报告（只读审核）**：[docs/reports/audit-07f2ee5-to-24b877a-and-tsec-readiness.md](docs/reports/audit-07f2ee5-to-24b877a-and-tsec-readiness.md)
 - **R0 修复与本地 tsec 就绪复核报告**：[docs/reports/r0-fixes-and-tsec-readiness-recheck.md](docs/reports/r0-fixes-and-tsec-readiness-recheck.md)（F1/F2/F4/F5/F6/F7/F11 已修；126 单测与本地镜像仿真通过；F3 按用户指示不单独隔离 key；真实 tsec 待 VPN/token/key 与 R1/R2 批准）
 - **KB 保留与方向共识落地（2027-01-01）**：[方向共识记录](docs/records/origin-target-and-zero-prior-direction.md) 与 [实现验证报告](docs/reports/kb-retention-and-direction-update-results.md)（origin/target/host 角色；**KB 保留**：local 宿主只读挂载、hosted 构建期烘入，排除 `playbook-tsec`；`recall`/`fsPrimitives` 开、`/persist`/Bridge 关；长期 AI-vs-AI 只保留视野；外部评价与目标达成由用户判定；hosted 镜像暂不构建）

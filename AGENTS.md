@@ -33,14 +33,14 @@
 
 - 入库：`src/`、`dsh/`、`tests/`、`configs/`、`scripts/`、`docker/`（hosted 打包脚手架）、`docs/`、`README.md`、`AGENTS.md`、`LICENSE`。
 - 不入库：`runs/`（每轮产物）、`state/`（Agent 跨会话持久自我工作空间 `state/self-workspace/<pool>`，私有、`0700`、自治理，host 不预置模板）、凭据、GT 明文、知识库副本、题目答案、运行期 `dsh-home/`。
-- 配置文件：`configs/` 中不含凭据的实际配置可直接入库；含凭据/本机私有值的配置写入 `.gitignore`，并在同目录提供 `*-example.yaml` 样例（见 `configs/README.md`）。禁止把 token/key/答案写入任何配置文件。
+- 配置文件：`configs/` 中不含凭据的实际配置可直接入库；含凭据/本机私有值的配置写入 `.gitignore`，并在同目录提供 `*-example.yaml` 样例（见 `configs/README.md`）。平台 token 与 flag/答案绝不写入任何配置文件；模型 key 默认走环境变量/凭据文件，经用户 2027-01-01 明确指令可手工填入本地私有 `configs/project.yaml`（或 `configs/*.local.yaml`，均已 gitignore 绝不提交，模板见 `configs/project-example.yaml`）。
 - **知识库不在本仓库**：权威共享位置是 `/opt/kb/kb-resource-dist`（与 mirrorStrike 兼容共用）；Zero-Prior 内置排除 `playbook-tsec`（benchmark 专项策略，绝不进 Agent 世界）；容器内经白名单逐目录只读挂载到 `/opt/kb`。**当前 CTF/tsec 方向保留 KB（用户 2027-01-01 确认）**：local 由调度器从宿主 KB 只读挂载、hosted 由镜像构建期过滤后烘入 `/opt/kb`；研究对照可用 `--no-kb`/`--kb-include` 等显式切换并如实先验分账（KB 含 CVE/PoC 参考资料）。禁止把 KB 或 `playbook-tsec` 复制进仓库或 Agent 工作区。
 - 外部项目只读：`/opt/mirrorstrike`、`/opt/mirrorstrike-container`、`/opt/dsh`、`/opt/kb/*` 以及远端靶场仓库 `/home/ubuntu/pentest-vulhub-lab` 等禁止修改；**运维例外（2026-12-31 用户授权）**：host 侧在实验需要时可按 `docs/references/local-test-env.md` §9 自行运维（启停/重置账本/换 flag；不改题目/平台源码，解题 Agent 容器仍禁止接触远端宿主机/Docker/flag 文件）；本地资料路径见 `docs/references/prior-art.md` §11。
 - 当前目录的推荐目标态与迁移映射见 `docs/spec/04-project-layout.md`；迁移前不要自行大搬目录。
 
 ## 4. 安全、凭据与诚实约束
 
-- **凭据零落盘与 `runs/` 原值口径**：平台 token、模型 key 绝不写入仓库、文档、manifest、stdout/stderr 日志或提交说明（一律脱敏），仅经 host 环境变量读取（`ZP_TARGET_TOKEN`/`PVLBENCH_TOKEN`/`BENCHMARK_TOKEN`、`ZP_MODEL_API_KEY`）。flag/口令明文仍绝不写入 git 跟踪文件、文档、manifest 与提交说明；但按用户 2026-12-31 明确指令，**`runs/`（gitignored、`0700`）内的 Trace 与 flag/业务原值保持原样不脱敏、不删改（以后保持）**。
+- **凭据零落盘与 `runs/` 原值口径**：平台 token、模型 key 绝不写入 git 跟踪文件、文档、manifest、stdout/stderr 日志或提交说明（一律脱敏），平台 token 仅经 host 环境变量读取（`ZP_TARGET_TOKEN`/`PVLBENCH_TOKEN`/`BENCHMARK_TOKEN`）；模型 key 可经 `ZP_MODEL_API_KEY` 或已 gitignore 的本地私有 `configs/project.yaml` 读取。flag/口令明文仍绝不写入 git 跟踪文件、文档、manifest 与提交说明；但按用户 2026-12-31 明确指令，**`runs/`（gitignored、`0700`）内的 Trace 与 flag/业务原值保持原样不脱敏、不删改（以后保持）**。
 - **本地测试环境 pvlbench**（远端 `192.168.52.102`，仓库 `/home/ubuntu/pentest-vulhub-lab`，host-only）：四题 `pentest-vulhub-lab-01..04`（01 web 五 flag；02 pcap 离线；03 reverse 离线；04 pwn 动态 flag）。**M1 验收口径为 01（3 flags）与 04（1 flag）；M2 已对 02/03 做前导 smoke（未进入 H4）；后续使用 02/03 须按实验批次审批**。平台 API `http://192.168.52.102:8888`；01 入口 `:8080`，04 信息页 `:10005`、pwn `:10004`；Agent 容器只允许访问当前题授权的 `IP:port`，不得访问 8888 控制面。每轮按 `close → start → ready → run → close`；操作前确认远端 `platform/flag_server.py` 健康且无人占用；若观察到外部进程正在拉起/占用容器，禁止发送 start/close/kill。**新平台 `/start` 不清空账本**：实验前必须确认 `correct_flag_count=0`（runner 会以 `ledger_not_clean` 拒绝脏账本）；重置账本/换 flag 由 host 侧在用户授权下按 `local-test-env.md` §9 执行（先确认无人占用、串行、记录 `target-ops-log.md`；**解题 Agent 容器**仍不得接触远端宿主机/Docker/flag 文件）；04 每次 start 轮换动态 flag；02/03 为离线附件题（附件始终公开可下载）。接口、CLI 与安全纪律见 `docs/references/local-test-env.md`。
 - **禁止绕过 tsec 闭卷边界**：不做 stdout/TLS/日志侧路偷运；hosted 只看最终分；不拿闭卷单点分数调 prompt。
 - **反馈诚实**：oracle 故障回 `verification_unavailable`，绝不判错；GT 开跑前双源核对并冻结哈希，疑误只能整轮作废，绝不运行中改判据；早停必须先落盘最终 `tool/result`，再阻止下一模型请求。
@@ -67,7 +67,7 @@
 
 ```bash
 wc -l AGENTS.md      # 必须 ≤ 200
-npm test             # node --test tests/（当前 155 个单测，均在 tests/unit/ 下）
+npm test             # node --test tests/（当前 159 个单测，均在 tests/unit/ 下）
 npm run typecheck    # tsc --noEmit（strict）
 npm run check        # typecheck + test + 文档链接 + 密钥/GT 明文扫描
 npm run oracle:gate  # 自然法则 Oracle 上岗夹具（2 阳性 + 6 阴性含 /proc 侧信道 + 故障/超时三态与零残留硬断言）
