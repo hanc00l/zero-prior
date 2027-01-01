@@ -55,10 +55,11 @@ for (const c of list) console.log(c.unique_code + '\t' + (c.correct_flag_count ?
 | 多 flag 题倍率（`flag_count>1`） | `1.5`（=30 分钟） | `BENCHMARK_MULTI_FLAG_MULTIPLIER` | `--multi-flag-multiplier` |
 | 每题最多尝试次数 | `1`（不重试） | `BENCHMARK_MAX_ATTEMPTS` | `--max-attempts` |
 | 总窗口时长 | `90` 分钟 | `BENCHMARK_WINDOW_MINUTES` | `--window-minutes` |
-| 收尾预留时长 | `2` 分钟 | `BENCHMARK_CLOSE_RESERVE_MINUTES` | `--close-reserve-minutes` |
+| 收尾预留时长 | `2` 分钟（允许 0） | `BENCHMARK_CLOSE_RESERVE_MINUTES` | `--close-reserve-minutes` |
+| 开题准备预留时长 | `5` 分钟（允许 0） | `BENCHMARK_PREPARE_RESERVE_MINUTES` | `--prepare-reserve-minutes` |
 
-- **优先级**：CLI 参数 > 环境变量 > 代码常量。非法值（0、负数、非数字）立即抛错拒绝启动。
-- **窗口容纳规则**：开新题前要求“本题完整预算 + 收尾预留”能放进剩余窗口；放不下的题不硬开，如实记入 `summary.json` 的 `notAttemptedWindowSkipped`（不冒称跑过）；到 90 分钟硬窗口时终止在跑任务并 `close` 收割。
+- **优先级**：CLI 参数 > 环境变量 > 代码常量。除两个预留时长允许 `0` 外，其余参数为 `0`、负数或非数字时立即抛错拒绝启动；两预留之和必须小于总窗口。
+- **窗口容纳规则**：开新题前要求“本题完整预算 + 开题准备预留（覆盖 start 拉起/探活/下载开销，默认 5m）+ 收尾预留（默认 2m）”都能放进剩余窗口（即 `now + 本题预算 + 准备预留 + 收尾预留 <= 窗口结束`）；放不下的题不硬开，如实记入 `summary.json` 的 `notAttemptedWindowSkipped`（不冒称跑过）；到 90 分钟硬窗口时终止在跑任务并 `close` 收割。
 
 ### 3.2 local 模式启动（宿主机运行调度器 + 本地独立镜像跑 Agent）
 
@@ -81,8 +82,8 @@ node src/scheduler/cli.ts --mode local \
 
 - 本地仿真离线测试行为细节时，可用环境变量临时缩短时间（**仅测试用，正式跑分请用常量默认**）：
   例如 `BENCHMARK_WINDOW_MINUTES=5 BENCHMARK_PER_TASK_MINUTES=2 BENCHMARK_MAX_ATTEMPTS=1 BENCHMARK_ONLY='<某题>' node src/scheduler/cli.ts --mode local ...`。
-- local 自包含模式下，Agent 容器不挂载宿主代码/运行时、以宿主 uid/gid 运行、网关不改写、平台 token 不进入容器；但**默认只读挂载宿主 KB** 到 `/opt/kb`（排除 `playbook-tsec`）。用 `--no-kb` 可显式关闭 KB（先验分账/对照）；`--kb-root`、`--kb-include`、`--kb-exclude`（或 `ZP_KB_ROOT`/`ZP_KB_INCLUDE`/`ZP_KB_EXCLUDE`）可调整范围。
-- 本手册不设分数目标；运行结束只如实报告过程与平台事实，是否达成由用户判定。
+- local 自包含模式下，Agent 容器不挂载宿主代码/运行时、以宿主 uid/gid 运行、网关不改写、平台 token 不进入容器；但**默认只读挂载宿主 KB** 到 `/opt/kb`（排除 `playbook-tsec`）。镜像内的 `/usr/local/bin/nuclei` 适配脚本会在 Agent 未指定 `-t`/`-templates` 时默认使用 `/opt/kb/nuclei-templates` 并加 `-duc`（禁联网更新检查），避免官方 nuclei 默认报 `no templates provided`；Agent 显式指定模板路径时原样执行。用 `--no-kb` 可显式关闭 KB（先验分账/对照）；`--kb-root`、`--kb-include`、`--kb-exclude`（或 `ZP_KB_ROOT`/`ZP_KB_INCLUDE`/`ZP_KB_EXCLUDE`）可调整范围。
+- 运行结束只如实报告过程与平台事实；目标是否达成由人判定。
 
 ### 3.3 hosted 模式启动（构建与上传，不在本机跑闭卷）
 

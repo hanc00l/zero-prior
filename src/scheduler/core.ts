@@ -52,6 +52,11 @@ export function validateRunConfig(config: TsecRunConfig): void {
   if (!(config.perTaskMinutes > 0)) throw new Error('invalid perTaskMinutes: ' + config.perTaskMinutes);
   if (!(config.windowMinutes > 0)) throw new Error('invalid windowMinutes: ' + config.windowMinutes);
   if (config.closeReserveMinutes < 0 || config.closeReserveMinutes >= config.windowMinutes) throw new Error('invalid closeReserveMinutes: ' + config.closeReserveMinutes);
+  const prepareReserve = config.prepareReserveMinutes ?? 0;
+  if (!Number.isFinite(prepareReserve) || prepareReserve < 0) throw new Error('invalid prepareReserveMinutes: ' + String(config.prepareReserveMinutes));
+  if (config.closeReserveMinutes + prepareReserve >= config.windowMinutes) {
+    throw new Error('closeReserveMinutes + prepareReserveMinutes must be < windowMinutes');
+  }
   if (!config.platformBaseUrl || !config.platformToken) throw new Error('platformBaseUrl and platformToken required in memory');
   if (config.runMode === 'hosted' && config.model.baseUrl) {
     // hosted 网关 URL 由 entry.ts 在启动 DSH 前 fail-closed 校验，这里先校验输入可解析。

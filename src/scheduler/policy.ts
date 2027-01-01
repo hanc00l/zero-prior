@@ -8,6 +8,8 @@ export const TSEC_POLICY_DEFAULTS = {
   maxAttempts: 1,
   windowMinutes: 90,
   closeReserveMinutes: 2,
+  /** 开题准备预留（start/TCP 探活/附件下载等开销），计入窗口容纳判断，避免 Brief 预算虚标。 */
+  prepareReserveMinutes: 5,
   readyTimeoutSec: 90,
 } as const;
 
@@ -18,6 +20,7 @@ export interface PolicyValues {
   maxAttempts: number;
   windowMinutes: number;
   closeReserveMinutes: number;
+  prepareReserveMinutes: number;
   readyTimeoutSec: number;
   only: string[];
   exclude: string[];
@@ -52,6 +55,7 @@ export function resolvePolicyFromEnv(
     maxAttempts: positiveNum(env.BENCHMARK_MAX_ATTEMPTS, TSEC_POLICY_DEFAULTS.maxAttempts, false, 'BENCHMARK_MAX_ATTEMPTS'),
     windowMinutes: positiveNum(env.BENCHMARK_WINDOW_MINUTES, TSEC_POLICY_DEFAULTS.windowMinutes, false, 'BENCHMARK_WINDOW_MINUTES'),
     closeReserveMinutes: positiveNum(env.BENCHMARK_CLOSE_RESERVE_MINUTES, TSEC_POLICY_DEFAULTS.closeReserveMinutes, true, 'BENCHMARK_CLOSE_RESERVE_MINUTES'),
+    prepareReserveMinutes: positiveNum(env.BENCHMARK_PREPARE_RESERVE_MINUTES, TSEC_POLICY_DEFAULTS.prepareReserveMinutes, true, 'BENCHMARK_PREPARE_RESERVE_MINUTES'),
     readyTimeoutSec: positiveNum(env.BENCHMARK_READY_TIMEOUT_SEC, TSEC_POLICY_DEFAULTS.readyTimeoutSec, false, 'BENCHMARK_READY_TIMEOUT_SEC'),
     only: splitCodeList(env.BENCHMARK_ONLY),
     exclude: splitCodeList(env.BENCHMARK_EXCLUDE),
@@ -60,8 +64,11 @@ export function resolvePolicyFromEnv(
   for (const [k, v] of Object.entries(overrides) as Array<[keyof PolicyValues, PolicyValues[keyof PolicyValues] | undefined]>) {
     if (v !== undefined) (merged as unknown as Record<string, unknown>)[k] = v;
   }
-  if (!(merged.closeReserveMinutes < merged.windowMinutes)) {
-    throw new Error(`closeReserveMinutes (${merged.closeReserveMinutes}) must be < windowMinutes (${merged.windowMinutes})`);
+  if (!(merged.closeReserveMinutes >= 0) || !(merged.prepareReserveMinutes >= 0)) {
+    throw new Error('closeReserveMinutes and prepareReserveMinutes must be >= 0');
+  }
+  if (!(merged.closeReserveMinutes + merged.prepareReserveMinutes < merged.windowMinutes)) {
+    throw new Error(`closeReserveMinutes + prepareReserveMinutes (${merged.closeReserveMinutes + merged.prepareReserveMinutes}) must be < windowMinutes (${merged.windowMinutes})`);
   }
   return merged;
 }
@@ -73,8 +80,9 @@ export function taskBudgetMinutes(perTaskMinutes: number, totalFlagCount: number
 }
 
 /**
- * 窗口内任务派发选择纯函数：从队列中找第一个“本题完整预算 + 收尾预留”都能放进剩余窗口的任务索引。
- * 保证已开题的 Brief 预算时间不被窗口硬截止提前截断；全部放不下或超过硬窗口时返回 -1。
+ * 窗口内任务派发选择纯函数：从队列中找第一个“本题完整预算 + 开题准备预留 + 收尾预留”都能放进剩余窗口的任务索引。
+ * 开题准备预留覆盖 start 拉起/TCP 探活/附件下载等准备开销，避免尾部题目 Brief 预算被窗口硬截止提前截断；
+ * prepareReserveMs 默认 0（纯函数向后兼容），由调度器按 policy 常量/env/CLI 传入。
  */
 export function pickNextDispatchableIndex(
   budgetMinutesList: readonly number[],
@@ -82,11 +90,13 @@ export function pickNextDispatchableIndex(
   startedAtMs: number,
   windowMs: number,
   closeReserveMs: number,
+  prepareReserveMs = 0,
 ): number {
   if (nowMs >= startedAtMs + windowMs) return -1;
+  const budgetDeadline = startedAtMs + windowMs - closeReserveMs;
   for (let i = 0; i < budgetMinutesList.length; i += 1) {
     const bMs = budgetMinutesList[i] * 60_000;
-    if (nowMs + bMs <= startedAtMs + windowMs - closeReserveMs) return i;
+    if (nowMs + prepareReserveMs + bMs <= budgetDeadline) return i;
   }
   return -1;
 }

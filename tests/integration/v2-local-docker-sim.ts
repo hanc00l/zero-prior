@@ -67,7 +67,7 @@ async function main(): Promise<void> {
     const summary = await runTsecBenchmark({
       runId: 'v2-local-sim-' + Date.now(), runMode: 'local',
       slots: 2, perTaskMinutes: 2, maxAttempts: 1,
-      windowMinutes: 6, closeReserveMinutes: 0.2, readyTimeoutSec: 20,
+      windowMinutes: 6, closeReserveMinutes: 0.2, prepareReserveMinutes: 0, readyTimeoutSec: 20,
       only: [], exclude: [], rejectDedupe: true, submitRetryBudgetMs: 12_000,
       capabilities: { fsPrimitives: true, recall: true },
       model: { provider: 'deepseek-official', model: 'deepseek-flash', reasoningEffort: 'high', baseUrl: 'http://172.32.0.1:' + llm.port + '/anthropic' },

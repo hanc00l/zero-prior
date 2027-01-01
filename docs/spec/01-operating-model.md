@@ -153,13 +153,13 @@
 4. **manifest `tsec` 命名空间与增量归属**：tsec 单题 manifest 在契约 v1.2 核心字段之外附 `tsec: { uniqueCode, attempt, slotIndex, runMode, totalFlagCount, initialCorrect, finalCorrect, gainedCorrect, challengeLedger, descriptionIncluded, descriptionSha256, difficultyUsed: false, attachments }`。`gainedCorrect = max(0, finalCorrect - initialCorrect)`，**平台账本开跑前已有的 flag 不得计为本轮 Agent 贡献**；`difficulty`/`level` 绝不写入 Brief 或参与预算排序（`description` 作为平台公开题面原文放入 `data` 行并记录哈希）。
 5. **多槽位网络隔离与 hosted 初始环境擦除**：local 多槽位并发时每槽位必须使用独立 `containerIp` 与独立 iptables 链（`ZPAG-<slot>`/`ZPAGI-<slot>`，INPUT 仅放行本槽位源 IP 访问本槽位门卫端口），清理规则仅限本槽位；hosted 启动必须在 spawn 任何子进程前从 `process.env` 删除平台凭据，并**擦除初始 `envp` 在栈内存中的 `KEY=VALUE` 字节**（防 `/proc/1/environ` 泄漏），擦除后仍有残留则 fail-closed 拒绝启动。
 6. **调度策略事实、退出码与 Brief 输入规范化（2026-12-31 R0 增量，向后兼容）**：
-   - `run-config.json` / `summary.config` 增可选字段 `multiFlagBudgetMultiplier`、`localImage`（未指定为 `null`）；每题 `run-config.json` 的 `budget` 与 manifest `tsec` 增 `budgetMinutes`/`multiFlagBudgetMultiplier`/`localImage`；summary 增可选 `notAttemptedWindowSkipped`/`fatalError`；
+   - `run-config.json` / `summary.config` 增可选字段 `multiFlagBudgetMultiplier`、`localImage`（未指定为 `null`）、`prepareReserveMinutes`（开题准备预留分钟，默认 `5`，允许 `0`）；每题 `run-config.json` 的 `budget` 与 manifest `tsec` 增 `budgetMinutes`/`multiFlagBudgetMultiplier`/`localImage`；summary 增可选 `notAttemptedWindowSkipped`/`fatalError`；窗口容纳判断要求 `本题预算 + prepareReserveMinutes + closeReserveMinutes` 均能放进剩余窗口（`closeReserveMinutes` 与 `prepareReserveMinutes` 均允许 0，非负值校验）；
    - `stoppedReason` 增 `platform_unreachable`（非 401/403 的题单网络/5xx/超时失败）；退出码：`0`=正常收尾（`queue_exhausted`/`window_reached`），`2`=`auth_fail_closed`，`3`=`platform_unreachable`/`platform_circuit_breaker`；
    - Brief `data` 行将平台 `description` 的换行/回车折叠为空格（不改写语义，manifest 仍记录原文 `descriptionSha256`）；`difficulty`/`level` 仍绝不进入 Brief，运行时 difficulty 字符串哨兵仅在非题面公开词时使用，数字 `level` 不作子串哨兵（避免与 flag 数/分钟数误撞）。
 7. **KB 保留与 origin 事实（2026-12-31 R0 后、2027-01-01 用户确认，向后兼容）**：
    - 当前 CTF/tsec 运行默认保留 KB：local 从宿主 KB 根目录按条目只读挂载到 `/opt/kb`，hosted 镜像烘入 `/opt/kb`；内置始终排除 `playbook-tsec`；支持 `--kb-root`/`--kb-include`/`--kb-exclude`/`--no-kb`（local；hosted 由镜像构建期决定）用于先验分账与对照；
    - `run-config.json` 的 `config.kb` 与 manifest `kb` 记录 `{ mounted, source, containerMount, exclude, include }`；Brief `data` 行如实声明 `离线参考资料挂载于 /opt/kb。` 或 `未挂载外部离线参考资料。`，不宣传 KB 内容/用法；
-   - `origin` 映射：`unique_code` + 公开 `description` + 授权 `container_addr`/附件是任务初始事实；`target` 是平台 flag；`origin` 不被加工成方法先验；外部评价与达成由用户判定，项目不设评分目标、不在题面/Brief 中写具体分数。
+   - `origin` 映射：`unique_code` + 公开 `description` + 授权 `container_addr`/附件是任务初始事实；`target` 是平台 flag；`origin` 不被加工成方法先验；外部评价与目标达成由用户判定，Brief 只陈述契约目标、平台原生判据与世界动力学事实。
 
 ---
 

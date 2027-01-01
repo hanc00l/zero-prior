@@ -30,6 +30,17 @@ test('Dockerfile.zero-prior-hosted 静态契约：不安装 PG/Redis/pi-agent，
   assert.equal(nonComment.includes('ZP_MODEL_KEY_FILE'), false);
 });
 
+test('local 镜像提供 nuclei 默认模板适配：未指定模板来源时使用 /opt/kb/nuclei-templates 并禁联网更新检查', { skip: !existsSync('/opt/mirrorstrike-container/container/Dockerfile.zero-prior-local') }, () => {
+  const text = readFileSync('/opt/mirrorstrike-container/container/Dockerfile.zero-prior-local', 'utf8');
+  const nonComment = text.split('\n').filter((l) => !l.trim().startsWith('#')).join('\n');
+  assert.ok(nonComment.includes('/usr/local/bin/nuclei'), 'local Dockerfile 必须写 /usr/local/bin/nuclei 适配脚本');
+  assert.ok(nonComment.includes('/opt/kb/nuclei-templates'), '适配脚本默认指向挂载的 KB nuclei-templates');
+  assert.ok(nonComment.includes('-duc'), '默认适配需禁用联网更新检查');
+  assert.ok(nonComment.includes('/usr/bin/nuclei'), 'wrapper 调用官方二进制');
+  const bs = readFileSync('/opt/mirrorstrike-container/zero-prior-local/build-zero-prior-local.sh', 'utf8');
+  assert.ok(bs.includes('/usr/local/bin/nuclei'), 'local 构建脚本自检需确认 wrapper 存在且可执行');
+});
+
 test('hosted 镜像构建：Dockerfile 复制 zp-kb 到 /opt/kb，构建脚本过滤 playbook-tsec 并自检', { skip: !existsSync(DOCKERFILE_PATH) || !existsSync('/opt/mirrorstrike-container/zero-prior-hosted/build-zero-prior-hosted.sh') }, () => {
   const df = readFileSync(DOCKERFILE_PATH, 'utf8').split('\n').filter((l) => !l.trim().startsWith('#')).join('\n');
   assert.match(df, /COPY zp-kb \/opt\/kb/, 'hosted 镜像必须烘入过滤后的 KB');

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { TSEC_POLICY_DEFAULTS, taskBudgetMinutes, resolvePolicyFromEnv, pickNextDispatchableIndex } from '../../src/scheduler/policy.ts';
-import { parseCodeList, filterChallengeCodes } from '../../src/scheduler/core.ts';
+import { parseCodeList, filterChallengeCodes, validateRunConfig } from '../../src/scheduler/core.ts';
 import { buildLocalDockerPlan } from '../../src/scheduler/executor-local.ts';
 
 test('策略常量默认值：3 槽位 / 20 分钟 / 多 flag ×1.5 / 最多 1 次 / 90 分钟总窗口（代码常量集中可改）', () => {
@@ -10,12 +10,40 @@ test('策略常量默认值：3 槽位 / 20 分钟 / 多 flag ×1.5 / 最多 1 �
   assert.equal(TSEC_POLICY_DEFAULTS.multiFlagBudgetMultiplier, 1.5);
   assert.equal(TSEC_POLICY_DEFAULTS.maxAttempts, 1);
   assert.equal(TSEC_POLICY_DEFAULTS.windowMinutes, 90);
+  assert.equal(TSEC_POLICY_DEFAULTS.prepareReserveMinutes, 5, '开题准备预留默认 5 分钟，计入窗口容纳判断');
   const p = resolvePolicyFromEnv({});
   assert.equal(p.slots, 3);
   assert.equal(p.perTaskMinutes, 20);
   assert.equal(p.multiFlagBudgetMultiplier, 1.5);
   assert.equal(p.maxAttempts, 1);
   assert.equal(p.windowMinutes, 90);
+  assert.equal(p.prepareReserveMinutes, 5);
+});
+
+test('窗口容纳计入开题准备预留：预留内可容纳才开新题；env/CLI 可设 prepareReserveMinutes=0 关闭', () => {
+  const win = 90 * 60_000, closeRes = 2 * 60_000, prep = 5 * 60_000;
+  // 20m 题在 t=63m 时：63+20+5+2=90 恰好放下；t=63.5m 时放不下
+  assert.equal(pickNextDispatchableIndex([20], 63 * 60_000, 0, win, closeRes, prep), 0);
+  assert.equal(pickNextDispatchableIndex([20], 63.5 * 60_000, 0, win, closeRes, prep), -1);
+  // 不传 prepareReserveMs 保持向后兼容（不计准备预留）
+  assert.equal(pickNextDispatchableIndex([20], 63.5 * 60_000, 0, win, closeRes), 0);
+  // 30m 多 flag 题需要 30+5+2=37m 剩余；t=53m 时（剩 37m）可放下，t=54m 时不可
+  assert.equal(pickNextDispatchableIndex([30], 53 * 60_000, 0, win, closeRes, prep), 0);
+  assert.equal(pickNextDispatchableIndex([30], 54 * 60_000, 0, win, closeRes, prep), -1);
+  const envP = resolvePolicyFromEnv({ BENCHMARK_PREPARE_RESERVE_MINUTES: '0' });
+  assert.equal(envP.prepareReserveMinutes, 0);
+  assert.throws(() => resolvePolicyFromEnv({ BENCHMARK_PREPARE_RESERVE_MINUTES: '-1' }));
+  assert.throws(() => resolvePolicyFromEnv({ BENCHMARK_PREPARE_RESERVE_MINUTES: '89', BENCHMARK_CLOSE_RESERVE_MINUTES: '2' }));
+  const validBase = {
+    runId: 'r', runMode: 'local' as const, slots: 3, perTaskMinutes: 20, maxAttempts: 1, windowMinutes: 90,
+    closeReserveMinutes: 2, readyTimeoutSec: 90, only: [], exclude: [], rejectDedupe: true, submitRetryBudgetMs: 24_000,
+    capabilities: { fsPrimitives: true, recall: true },
+    model: { provider: 'deepseek-official', model: 'deepseek-flash', reasoningEffort: 'high', baseUrl: 'https://api.deepseek.com/anthropic' },
+    modelApiKey: 'k', platformBaseUrl: 'http://127.0.0.1:1', platformToken: 't', runRootDir: '/tmp/r',
+  };
+  assert.doesNotThrow(() => validateRunConfig({ ...validBase, prepareReserveMinutes: 5 }));
+  assert.throws(() => validateRunConfig({ ...validBase, prepareReserveMinutes: -1 }));
+  assert.throws(() => validateRunConfig({ ...validBase, prepareReserveMinutes: 88 }));
 });
 
 test('taskBudgetMinutes：单 flag 用基础分钟（20m），多 flag（totalFlagCount>1）按倍率放大为 30m', () => {

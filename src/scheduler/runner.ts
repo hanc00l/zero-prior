@@ -27,6 +27,7 @@ function sanitizeConfigForDisk(config: TsecRunConfig): Record<string, unknown> {
     multiFlagBudgetMultiplier: config.multiFlagBudgetMultiplier ?? TSEC_POLICY_DEFAULTS.multiFlagBudgetMultiplier,
     maxAttempts: config.maxAttempts,
     windowMinutes: config.windowMinutes, closeReserveMinutes: config.closeReserveMinutes,
+    prepareReserveMinutes: config.prepareReserveMinutes ?? TSEC_POLICY_DEFAULTS.prepareReserveMinutes,
     readyTimeoutSec: config.readyTimeoutSec, only: config.only, exclude: config.exclude,
     localImage: config.localImage ?? null,
     rejectDedupe: config.rejectDedupe, submitRetryBudgetMs: config.submitRetryBudgetMs,
@@ -45,6 +46,7 @@ export async function runTsecBenchmark(config: TsecRunConfig, deps: SchedulerDep
   const startedMs = now();
   const windowMs = config.windowMinutes * 60_000;
   const reserveMs = config.closeReserveMinutes * 60_000;
+  const prepareReserveMs = (config.prepareReserveMinutes ?? TSEC_POLICY_DEFAULTS.prepareReserveMinutes) * 60_000;
   const perTaskMs = config.perTaskMinutes * 60_000;
   const eventsFile = path.join(config.runRootDir, 'scheduler-events.jsonl');
   const logEvent = async (type: string, detail: Record<string, unknown>) => {
@@ -146,7 +148,7 @@ export async function runTsecBenchmark(config: TsecRunConfig, deps: SchedulerDep
 
       for (let slot = 0; slot < config.slots; slot += 1) {
         if (active.has(slot) || queue.length === 0) continue;
-        const idx = pickNextDispatchableIndex(queue.map((t) => t.budgetMin), now(), startedMs, windowMs, reserveMs);
+        const idx = pickNextDispatchableIndex(queue.map((t) => t.budgetMin), now(), startedMs, windowMs, reserveMs, prepareReserveMs);
         if (idx < 0) break;
         const task = queue.splice(idx, 1)[0];
         const p = runOne(slot, task.poolItem, task.attemptNo).finally(() => { active.delete(slot); });

@@ -30,6 +30,13 @@ function numArg(raw: string | undefined, fallback: number): number {
   return n;
 }
 
+function numArgNonNegative(raw: string | undefined, fallback: number): number {
+  if (raw === undefined) return fallback;
+  const n = Number(raw);
+  if (!Number.isFinite(n) || n < 0) throw new Error('invalid non-negative CLI value: ' + raw);
+  return n;
+}
+
 export function makeLocalLabClientFactory(baseUrl: string, token: string) {
   return (uniqueCode: string) => new LocalLabTarget(
     { baseUrl, entryUrl: '', uniqueCode, expectedFlagCount: 1 },
@@ -111,7 +118,8 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
     multiFlagBudgetMultiplier: numArg(argValue(argv, '--multi-flag-multiplier'), policy.multiFlagBudgetMultiplier),
     maxAttempts: Math.round(numArg(argValue(argv, '--max-attempts'), policy.maxAttempts)),
     windowMinutes: numArg(argValue(argv, '--window-minutes'), policy.windowMinutes),
-    closeReserveMinutes: numArg(argValue(argv, '--close-reserve-minutes'), policy.closeReserveMinutes),
+    closeReserveMinutes: numArgNonNegative(argValue(argv, '--close-reserve-minutes'), policy.closeReserveMinutes),
+    prepareReserveMinutes: numArgNonNegative(argValue(argv, '--prepare-reserve-minutes'), policy.prepareReserveMinutes),
     readyTimeoutSec: Math.round(numArg(argValue(argv, '--ready-timeout-sec'), policy.readyTimeoutSec)),
     only: argValue(argv, '--only') !== undefined ? argValue(argv, '--only')!.split(',').map((s) => s.trim()).filter(Boolean) : policy.only,
     exclude: argValue(argv, '--exclude') !== undefined ? argValue(argv, '--exclude')!.split(',').map((s) => s.trim()).filter(Boolean) : policy.exclude,

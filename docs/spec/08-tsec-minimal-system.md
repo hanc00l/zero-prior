@@ -2,7 +2,7 @@
 
 > 日期：2026-12-31  
 > 状态（2026-12-31 R0 更新）：**V1（纯离线单测）、V2（本地全链路仿真）、A（hosted 专用镜像）、local 独立镜像与策略收敛、轻量 runbook 已完成并验证**；契约 v1.2 可选增量与路线图 P2-M4 状态已按批准同步（见 [01](01-operating-model.md) §6.4 与 [03](03-roadmap.md)）。**R0 修复（用户批准）**：多行题面折行、`start` 失败先查状态/空地址判 `infra_failed`、题单失败分类与退出码、策略事实落盘、非 root 可读 JDK8/`JAVA_HOME`、难度哨兵与本文档同步已完成，见 [R0 修复与就绪复核报告](../reports/r0-fixes-and-tsec-readiness-recheck.md)。实施与验证详见 [V1–V2 结果报告](../reports/v1-v2-tsec-minimal-system-results.md)、[A 报告](../reports/a-hosted-image-build-results.md)、[local 镜像与策略报告](../reports/local-image-and-policy-review-results.md)。**真实 tsec V3（连接平台/真实 token）与 hosted 闭卷 V4 仍待用户专项批准，未连接真实 tsec。** 下文保留原始设计全文（与当前实现的差异以正文更新注记和 R0 报告为准）。  
-> **2027-01-01 方向更新**：当前短期方向为 CTF 场景；**KB 保留**（默认挂载通用 KB，内置排除 `playbook-tsec`；local 从宿主 KB 只读挂载，hosted 构建期烘入 `/opt/kb`；可用 `--kb-root`/`--kb-include`/`--kb-exclude`/`--no-kb` 在 local 做先验分账），origin/target/host 角色与长期 AI-vs-AI 视野见 [方向共识记录](../records/origin-target-and-zero-prior-direction.md)。外部评价与目标达成由用户判定，项目不写具体分数/不设评分目标。R0 修复与 KB 保留已落地；真实 tsec V3 仍待用户提供 VPN/token/key 后批准；按用户 2027-01-01 指示**暂不构建 hosted 镜像**，等需要托管模式时再做。  
+> **2027-01-01 方向更新**：当前短期方向为 CTF 场景；**KB 保留**（默认挂载通用 KB，内置排除 `playbook-tsec`；local 从宿主 KB 只读挂载，hosted 构建期烘入 `/opt/kb`；可用 `--kb-root`/`--kb-include`/`--kb-exclude`/`--no-kb` 在 local 做先验分账），origin/target/host 角色与长期 AI-vs-AI 视野见 [方向共识记录](../records/origin-target-and-zero-prior-direction.md)。外部评价与目标达成由用户判定。R0 修复、KB 保留及后续 R-1/R-2/R-3 已落地；真实 tsec V3 仍待用户提供 VPN/token/key 后批准；按用户 2027-01-01 指示**暂不构建 hosted 镜像**，等需要托管模式时再做。  
 > 触发（用户当轮最新指示）：“当前 zero-prior 面向 tsec 拿高分为目标，因此从理念和框架上，先考虑如何构建一个可用于 tsec 本地和托管模式 benchmark 的最小系统，并在后面进行验证，这是我的想法。”  
 > 与既有路线图关系：本文聚焦 [03-roadmap.md](03-roadmap.md) 中的 **P2-M4（tsec local 开卷适配与 hosted 闭卷出分）**。此前“P2-M3/P2-M4 暂缓”的指示由用户本次“面向 tsec 拿高分为目标”重新校准：业务北极星回到 tsec 分数，但**先建最小系统、后验证**，不恢复 P2-M3 对照或 Atlas 研究批次。路线图 P2-M4 状态行与契约 v1.2 增量字段的正式修订列入待批准事项（见 §9），不在本轮悄悄改动。
 
@@ -51,7 +51,7 @@
 - **origin** 是平台公开的任务初始事实（`unique_code`、公开 `description`、授权 `container_addr`、附件等），**target** 是外部真值判定的任务目标（本题全部有效 flag），**method** 由 Agent 自主决定；《疑犯追踪》的“号码不是计划”对应这一边界。
 - **host 只做后勤与契约**：准备真实可触达的环境、保证反馈诚实、守住授权/预算/网络/凭据边界；不把 origin 加工成 difficulty/题型/人类 playbook/下一步建议，不预判答案。判据是“减少非战斗减员，还是替 Agent 做决定”。
 - **KB 保留**：通用 KB 作为世界中的可检索参考知识保留（默认挂载，内置排除 `playbook-tsec` 及任何 benchmark 专项 playbook）；其中含 CVE/PoC 参考资料，做原生先验/对照实验时须如实先验分账并用显式 include/exclude/`--no-kb` 切换。
-- **外部评价由用户判定**：项目不设评分目标/阈值，不把评价指标写进 Agent 任务目标或伪装成世界事实；Agent 仍以“获取全部有效 flag”为任务目标，平台原生计分回执如实透传。
+- **外部评价由用户判定**：外部评判与目标达成由人掌握，不伪装成世界事实写进 Agent 任务目标；Agent 仍以“获取全部有效 flag”为任务目标，平台原生计分回执如实透传。
 - **长期 AI-vs-AI**：仅保留视野，当前不建设对抗能力；上下文真实性、反馈诚实、凭据隔离与人类价值/授权红线不变。
 
 ---
@@ -155,6 +155,7 @@
     - 出站白名单 = 本题 `/start` 返回的所有 `container_addr`（精确 `IP:port`）+ 模型网关 `IP:port` + 本题 `SubmitServer` 的网关 `IP:port`；
     - 挂载：本题独立临时 `workspace`（含已下载到 `input/` 的离线附件，若有）、本题独立可写 `dsh-home`（每轮 fresh 新目录）、只读挂载 `/opt/zero-prior` 源码与 node/DSH；**KB 保留**：从宿主 KB 根目录（默认 `/opt/kb/kb-resource-dist`）按条目只读挂载到 `/opt/kb`，内置排除 `playbook-tsec`（`--kb-root`/`--kb-include`/`--kb-exclude`/`--no-kb` 可显式切换用于先验分账；见 §3.4）；
     - 环境变量显式白名单：不含 `BENCHMARK_TOKEN`、`BENCHMARK_BASE_URL`；`ZP_RUN_MODE=local`（不改写模型网关）。
+    - **KB 与工具链默认配套（R-2，2027-01-01）**：local 镜像在 `/usr/local/bin/nuclei` 提供薄适配脚本——官方 nuclei 不读 `NUCLEI_TEMPLATES_DIR` 作为默认扫描目录且非 root 读不到 `/root/.config`；当 Agent 未显式传 `-t`/`-templates`/`-profile` 等参数且 `/opt/kb/nuclei-templates` 已挂载时，wrapper 自动追加 `-templates /opt/kb/nuclei-templates -duc`（使用挂载的 KB 模板、禁联网更新检查）；显式传模板参数时原样透传。这属于“修世界工具链身体”，不往 Brief 注入任何工具使用建议。
 - **hosted 后端（平台容器内直跑）**：
   - 镜像 `ENTRYPOINT` 直接启动顶层调度器（如 `node /opt/zero-prior/src/scheduler/cli.ts`）；
   - 顶层调度器启动第一步：从 `process.env` 读取 `BENCHMARK_TOKEN` 与 `BENCHMARK_BASE_URL` 到闭包私有变量，随后立即 `delete process.env.BENCHMARK_TOKEN; delete process.env.BENCHMARK_BASE_URL;`（从根上阻断后续 `spawn` 默认继承）；
@@ -174,7 +175,7 @@
 
 #### （1）外置运行参数（RunConfig / CLI / 环境变量映射，不含秘密）
 
-> **默认值更新注记（2026-12-31 用户指定最新策略）**：默认值以 `src/scheduler/policy.ts` 的 `TSEC_POLICY_DEFAULTS` 为唯一来源：**`slots=3`、`perTaskMinutes=20`、`multiFlagBudgetMultiplier=1.5`（多 flag 30m）、`maxAttempts=1`、`windowMinutes=90`、`closeReserveMinutes=2`**；支持环境变量与 CLI 测试覆盖、窗口按本题预算判断能否容纳（详见 [复核报告](../reports/local-image-and-policy-review-results.md)）。下表已更新为当前默认值。
+> **默认值更新注记（2026-12-31 用户指定基线；2027-01-01 R-3 增补）**：默认值以 `src/scheduler/policy.ts` 的 `TSEC_POLICY_DEFAULTS` 为唯一来源：**`slots=3`、`perTaskMinutes=20`、`multiFlagBudgetMultiplier=1.5`（多 flag 30m）、`maxAttempts=1`、`windowMinutes=90`、`closeReserveMinutes=2`、`prepareReserveMinutes=5`**；支持环境变量与 CLI 测试覆盖；窗口按“本题完整预算 + 开题准备预留 + 收尾预留”判断能否容纳（R-3 防止准备开销挤占 Brief 承诺预算，详见 [复核报告](../reports/local-image-and-policy-review-results.md)）。下表已更新为当前默认值。
 
 | 参数 | 默认值建议 | 来源与约束 |
 |---|---|---|
@@ -183,7 +184,9 @@
 | `perTaskMinutes` | `20`（单题基础预算分钟） | 所有题按同一基础预算，不按 `difficulty` 分层 |
 | `multiFlagBudgetMultiplier` | `1.5`（多 flag 题 = 20×1.5 = 30 分钟） | 按平台客观 `flag_count > 1` 判定；`BENCHMARK_MULTI_FLAG_MULTIPLIER` / CLI 可覆盖 |
 | `maxAttempts` | `1`（每题最多尝试 1 次，不重试） | 达到上限未完成则本题收工 |
-| `windowMinutes` | `90` | 读 `BENCHMARK_WINDOW_MINUTES`（若设置），否则默认 90；预留 `closeReserveMinutes = 2` 收尾缓冲 |
+| `windowMinutes` | `90` | 读 `BENCHMARK_WINDOW_MINUTES`（若设置），否则默认 90 |
+| `closeReserveMinutes` | `2`（允许 0） | 收尾预留缓冲；`BENCHMARK_CLOSE_RESERVE_MINUTES` / `--close-reserve-minutes` 可覆盖 |
+| `prepareReserveMinutes` | `5`（允许 0） | 开题准备预留（覆盖 start 拉起、TCP 探活、附件下载等开销），与收尾预留一起计入窗口容纳判断；`BENCHMARK_PREPARE_RESERVE_MINUTES` / `--prepare-reserve-minutes` 可覆盖；窗口容纳要求 `now + 本题预算 + prepareReserve + closeReserve <= 窗口结束` |
 | `only` / `exclude` | 空 | 读 `BENCHMARK_ONLY` / `BENCHMARK_EXCLUDE`（逗号分隔），统一过滤纯函数 `filterChallengeCodes`（**`exclude` 优先于 `only`**） |
 | `readyTimeoutSec` | `90` | `start` 后轮询 `container_addr` TCP 可达的最长秒数 |
 | `rejectDedupe` | `true`（显式声明） | 拦截**完全相同的已判错字符串**在同题内无限重投打爆平台（返回 `already_rejected`）；对任何不同字符串零拦截。manifest 与 `run-config.json` 如实记录 |

@@ -66,7 +66,7 @@ docs/
 - [records/target-ops-log.md](records/target-ops-log.md)：远端 pvlbench 运维记录（启停、重置账本、换 flag、只读状态核对）；不含 token/flag 明文。
 - [records/model-prior-atlas.md](records/model-prior-atlas.md)：Model Prior Atlas 初版（P-01–P-08 编码表、证据/反例、状态与更新规则）。
 - [records/nonhuman-perspective-and-blackboard-architecture.md](records/nonhuman-perspective-and-blackboard-architecture.md)：非人类视角思想再探讨（放弃考试裁决、上下文真实性/动力学 vs 策略、自我连续性与桥）与 Blackboard 运行时本体实现记录（桌面脚手架污染实证、promptPurity、Bridge v0/recall/fs 原语）。
-- [records/origin-target-and-zero-prior-direction.md](records/origin-target-and-zero-prior-direction.md)：2027-01-01 方向共识（The Machine 号码=origin、target=flag、host 只做后勤与契约；KB 保留；recall/fsPrimitives 开启、`/persist` 与 Bridge 默认关；长期 AI-vs-AI 只保留视野；外部评价由用户判定，项目不写具体分数/不设评分目标）。
+- [records/origin-target-and-zero-prior-direction.md](records/origin-target-and-zero-prior-direction.md)：2027-01-01 方向共识（The Machine 号码=origin、target=flag、host 只做后勤与契约；KB 保留；recall/fsPrimitives 开启、`/persist` 与 Bridge 默认关；长期 AI-vs-AI 只保留视野；外部评价与目标达成由用户判定）。
 
 ### 3.3 实证报告（reports/）
 
@@ -96,6 +96,7 @@ docs/
 | [reports/audit-07f2ee5-to-24b877a-and-tsec-readiness.md](reports/audit-07f2ee5-to-24b877a-and-tsec-readiness.md) | 07f2ee5..24b877a 过程/文档/代码审计、Zero-Prior 思想回顾与 tsec local 就绪方案 | 只读审计（未改运行代码/未连真实 tsec）：确认 117 单测与门禁全绿、边界与镜像产物干净；发现 F1 多行题面击穿 8 行 Brief、F2 start 重试/空地址、F3 模型 key `/proc` 残余、F4 非 root Java 环境等；给出 R0–R4 分阶段方案与 local 开跑检查清单，修复待批准 |
 | [reports/r0-fixes-and-tsec-readiness-recheck.md](reports/r0-fixes-and-tsec-readiness-recheck.md) | R0 修复与本地 tsec 就绪复核报告 | 用户批准 R0 后修复 F1/F2/F4/F5/F6/F7/F11（F3 按指示复用现有 key、不单独隔离）；126/126 单测、typecheck/check/oracle gate 通过；重建 local 镜像（ID 082a4e57…，含 `/opt/tools/jdk8`，不压缩无 key）；local standalone 与 legacy local 仿真通过；真实 tsec 仍需 VPN/token/key 与 R1/R2 批准 |
 | [reports/kb-retention-and-direction-update-results.md](reports/kb-retention-and-direction-update-results.md) | KB 保留与方向共识落地实现验证报告（2027-01-01） | KB 默认保留（local 宿主只读挂载、hosted 构建期烘入，排除 `playbook-tsec`；`--no-kb`/include/exclude 可切换）；Brief/manifest/run-config 如实记录 KB 事实；133/133 单测与 check 通过；local 镜像重建（ID f7b83ea9…）与带 KB 仿真通过；hosted 镜像按用户指示暂不构建；未连真实 tsec |
+| [reports/nuclei-kb-and-window-prepare-readiness-results.md](reports/nuclei-kb-and-window-prepare-readiness-results.md) | 本地测试准备第一步实施与理念一致性复核报告 | 清理文档目标元规则冗余句；local 镜像新增 nuclei 默认模板 wrapper（默认 `/opt/kb/nuclei-templates` + `-duc`，显式参数透传）；窗口容纳新增 `prepareReserveMinutes`（默认 5m，可 env/CLI 覆盖）；local 镜像重建（ID 0a8fa239…）与两套 local 仿真通过；136/136 单测与 check 通过；既定理念文档一致性核对完成；hosted 未构建 |
 | [reports/p2-m1-m2-p0-p1-remediation.md](reports/p2-m1-m2-p0-p1-remediation.md) | P0/P1 修复闭环报告 | 门卫三态与重投恢复、自然法则防 /proc 侧信道与超时零残留加固、派生产物脱敏、manifest/run-config v1.2、互斥锁、Report-as-Code；62 测试与 12 项 Oracle gate 全过；未跑 Agent 实验 |
 | [reports/p2-m1-m2-audit-and-philosophy-review.md](reports/p2-m1-m2-audit-and-philosophy-review.md) | P2-M1～M2 独立审核与思想研究 | 异模型只读审查（代码/契约/日志机器对账）：A 类红线问题（判分器异常判错、KB 题解污染、flag 落盘日志、Spec Gate）、B 类契约/工程缺口、C 类构念效度；Zero-Prior 思想再探讨与分层修复方案（代码未改，待批准） |
 

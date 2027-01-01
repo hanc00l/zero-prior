@@ -90,7 +90,7 @@ function makeSimPlatform(defs: Array<{ code: string; flags?: string[]; initialCo
 function baseConfig(runRootDir: string, patch: Partial<TsecRunConfig> = {}): TsecRunConfig {
   return {
     runId: 'unit-' + Date.now(), runMode: 'local', slots: 2, perTaskMinutes: 0.2, maxAttempts: 1,
-    windowMinutes: 2, closeReserveMinutes: 0.02, readyTimeoutSec: 2,
+    windowMinutes: 2, closeReserveMinutes: 0.02, prepareReserveMinutes: 0, readyTimeoutSec: 2,
     only: [], exclude: [], rejectDedupe: true, submitRetryBudgetMs: 80,
     capabilities: { fsPrimitives: true, recall: true },
     model: { provider: 'deepseek-official', model: 'deepseek-flash', reasoningEffort: 'high', baseUrl: 'https://api.deepseek.com/anthropic' },
@@ -246,6 +246,43 @@ test('runner 平台凭据 fail-closed：连续 401×5 触发 auth_fail_closed �
     });
     assert.notEqual(s.stoppedReason, 'auth_fail_closed');
   } finally { await tcp2.close(); await rm(dir2, { recursive: true, force: true }); }
+});
+
+test('runner 窗口容纳计入开题准备预留：预算+准备预留+收尾预留放不下时不派发并如实记 notAttemptedWindowSkipped', async () => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'zp-tsec-prepare-'));
+  const tcp = await startLoopbackTcp();
+  try {
+    const sim = makeSimPlatform([{ code: 'p-01' }], tcp.addr);
+    let executorCalled = 0;
+    const base = baseConfig(dir, {
+      slots: 1, windowMinutes: 1, perTaskMinutes: 0.95, closeReserveMinutes: 0.01,
+      only: ['p-01'], maxAttempts: 1,
+    });
+    delete base.prepareReserveMinutes;
+    const s1 = await runTsecBenchmark(base, {
+      listClient: sim.listClient, createPlatformClient: sim.createPlatformClient,
+      executor: async () => { executorCalled += 1; return { exitCode: 0, timedOut: false, durationMs: 1 }; },
+    });
+    assert.equal(executorCalled, 0, '0.95m 预算 + 默认 5m 准备预留 > 1m 窗口，绝不应派发');
+    assert.equal(s1.stoppedReason, 'window_reached');
+    assert.deepEqual(s1.notAttemptedWindowSkipped, ['p-01']);
+    assert.equal(s1.config.prepareReserveMinutes, 5, 'summary.config 如实记录默认准备预留');
+
+    const s2 = await runTsecBenchmark(baseConfig(dir, {
+      slots: 1, windowMinutes: 1, perTaskMinutes: 0.001, closeReserveMinutes: 0.01, prepareReserveMinutes: 0,
+      only: ['p-01'], maxAttempts: 1,
+    }), {
+      listClient: sim.listClient, createPlatformClient: sim.createPlatformClient,
+      executor: async (input) => {
+        executorCalled += 1;
+        await postSubmit(input.submitUrl, input.submitToken, 'F_p-01_1');
+        return { exitCode: 0, timedOut: false, durationMs: 1 };
+      },
+    });
+    assert.equal(executorCalled, 1, '显式 prepareReserveMinutes=0 且预算放得进窗口时正常派发');
+    assert.equal(s2.totals.fullySolvedThisRunCount, 1);
+    assert.equal(s2.config.prepareReserveMinutes, 0);
+  } finally { await tcp.close(); await rm(dir, { recursive: true, force: true }); }
 });
 
 test('执行后端环境边界纯函数：即使 process.env 被污染，hosted 子进程 env 与 local 容器参数也不含平台 token/baseURL', () => {

@@ -38,6 +38,8 @@ export interface TsecRunConfig {
   localImage?: string;
   windowMinutes: number;
   closeReserveMinutes: number;
+  /** 开题准备预留分钟（默认取 policy 常量）；计入窗口容纳判断。 */
+  prepareReserveMinutes?: number;
   readyTimeoutSec: number;
   only: string[];
   exclude: string[];
