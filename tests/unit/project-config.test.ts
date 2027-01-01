@@ -134,7 +134,7 @@ test('loadProjectConfigFile：读取 YAML/JSON；显式文件缺失抛错；YAML
   } finally { await rm(dir, { recursive: true, force: true }); }
 });
 
-test('仓库配置契约：project-example.yaml 含 deepseek 且 key 为空；project.yaml 被 gitignore 且不入库；本地文件 sk 为空', async () => {
+test('仓库配置契约：project-example.yaml 含 deepseek 且 key 为空；本地 project.yaml 被 gitignore 且永不被 git 跟踪（允许用户手工填 sk）', async () => {
   const root = process.cwd();
   const examplePath = path.join(root, 'configs', 'project-example.yaml');
   assert.equal(existsSync(examplePath), true, '必须提供入库模板 configs/project-example.yaml');
@@ -154,9 +154,17 @@ test('仓库配置契约：project-example.yaml 含 deepseek 且 key 为空；pr
   try { execFileSync('git', ['ls-files', '--error-unmatch', 'configs/project.yaml'], { stdio: 'ignore' }); } catch { tracked = false; }
   assert.equal(tracked, false, 'configs/project.yaml 绝不能被 git 跟踪');
 
+  // 本地私有 project.yaml 允许用户在磁盘上手工填入真实 sk；仓库契约只保证它不在 git 跟踪内，
+  // 且任何 git 已跟踪文件都不会出现该文件路径或 sk 值（以下断言不读取/不回显 key 原值）。
+  const trackedFiles = execFileSync('git', ['ls-files', 'configs'], { encoding: 'utf8' }).split('\n').filter(Boolean);
+  assert.equal(trackedFiles.includes('configs/project.yaml'), false, 'git 跟踪清单中绝不能出现 configs/project.yaml');
+  assert.equal(trackedFiles.includes('configs/project-example.yaml'), true, '入库模板必须被 git 跟踪');
   const localPath = path.join(root, 'configs', 'project.yaml');
   if (existsSync(localPath)) {
-    const txt = readFileSync(localPath, 'utf8');
-    assert.equal(/key:\s*['"]?sk-/i.test(txt), false, '本测试期间本地 project.yaml 的 sk 保持留空由用户手工填写');
+    const parsedLocal = await loadProjectConfigFile(localPath, true);
+    const entry = parsedLocal.projectConfig.llm?.entries[0];
+    assert.equal(entry?.id, 'deepseek', '本地 project.yaml 也应可正常解析出 deepseek 条目');
+    // 不检查/不输出 key 是否为空或具体值：由用户自行填写，仅要求模板为空。
+    if (entry) assert.equal(typeof entry.key, 'string');
   }
 });
