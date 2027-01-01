@@ -1,14 +1,16 @@
 import { createHash } from 'node:crypto';
 import { readFile, readdir, writeFile, mkdir } from 'node:fs/promises';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { LocalLabTarget, errorMessage, entryUrlFromAddress, type Phase0Config } from '../targets/local-lab.ts';
-import { buildBrief, resolveCase } from '../contract/cases.ts';
-import { runTargetRound } from '../host/round.ts';
-import { runContainerDsh } from '../host/container-runner.ts';
+import { buildBrief, resolveCase, type RuleFactArm } from '../contract/cases.ts';
+import { buildDynamicsBrief, type DynamicsProfile } from '../contract/dynamics-brief.ts';
+import { validateMemoryPoolName } from '../contract/persistence.ts';
+import { runTargetRound } from '../targets/local-lab-round.ts';
+import { runContainerDsh } from '../world/container.ts';
+import { loadLocalLabConfig } from '../world/config.ts';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
-const CONFIG_PATH = path.join(ROOT, 'configs', 'phase0.json');
 const RUNS_DIR = path.join(ROOT, 'runs');
 
 function redact(text: string): string {
@@ -24,8 +26,8 @@ function fail(message: string): never {
 }
 
 async function loadConfig(): Promise<Phase0Config> {
-  const raw = await readFile(CONFIG_PATH, 'utf8');
-  return JSON.parse(raw) as Phase0Config;
+  // 配置拆分：configs/targets/local-lab.json + configs/runs/local-lab-default.json。
+  return await loadLocalLabConfig(ROOT);
 }
 
 function formatSubmit(result: Awaited<ReturnType<LocalLabTarget['submitFlag']>>): Record<string, unknown> {
@@ -109,31 +111,95 @@ async function cmdClose(config: Phase0Config, args: string[]): Promise<void> {
   console.log(JSON.stringify(await target.close(challenge), null, 2));
 }
 
+export function parseArm(raw: string | undefined): RuleFactArm {
+  if (raw === undefined) return 'B+';
+  if (raw === 'A' || raw === 'B' || raw === 'B+') return raw;
+  fail(`invalid --arm: ${raw} (expected A|B|B+)`);
+}
+
+export function parseDelegation(raw: string | undefined): 'off' | 'tool-only' | undefined {
+  if (raw === undefined) return undefined;
+  if (raw === 'off' || raw === 'tool-only') return raw;
+  fail(`invalid --delegation: ${raw} (expected off|tool-only)`);
+}
+
+export function parseGoalFlags(raw: string | undefined, fallback: number): number {
+  if (raw === undefined) return fallback;
+  const value = Number(raw);
+  if (!Number.isInteger(value) || value < 1 || value > 5) fail(`invalid --goal-flags: ${raw} (expected 1..5)`);
+  return value;
+}
+
 async function cmdAgent(config: Phase0Config, args: string[]): Promise<void> {
   const caseName = argValue(args, '--case') ?? 'lab-01';
   const resolved = resolveCase(config, caseName);
   const maxIdx = args.indexOf('--max-minutes');
   const minutes = maxIdx >= 0 ? Number(args[maxIdx + 1]) : 15;
   if (!Number.isFinite(minutes) || minutes <= 0) fail('invalid --max-minutes');
-  const prompt = buildBrief({
-    caseName: resolved.name,
-    goalFlags: resolved.goalFlags,
-    entryUrl: resolved.entryUrl,
-    networkAllow: resolved.networkAllow,
-    minutes,
-  });
-  // 按 case 覆盖题号/入口/网络白名单（lab-01=3 flags；lab-04=1 flag）。
+  const arm = parseArm(argValue(args, '--arm'));
+  const delegation = parseDelegation(argValue(args, '--delegation'));
+  const goalFlags = parseGoalFlags(argValue(args, '--goal-flags'), resolved.goalFlags);
+  const kbInclude = config.knowledge?.include;
+  const kbMounted = kbInclude !== undefined ? kbInclude.some((name) => name !== 'playbook-tsec') : true;
+  const rejectDedupe = !args.includes('--no-reject-dedupe');
+  const bridge = args.includes('--bridge');
+  const recall = args.includes('--recall');
+  const fsPrimitives = args.includes('--fs-primitives');
+  const memRaw = argValue(args, '--memory-pool');
+  const memoryPool = memRaw !== undefined ? validateMemoryPoolName(memRaw) : null;
+  const persistEnabled = memoryPool !== null;
+  const dynamicsRaw = argValue(args, '--dynamics');
+  let prompt: string;
+  let contractExemption: string | null = argValue(args, '--contract-exemption') ?? null;
+  if (dynamicsRaw !== undefined) {
+    if (dynamicsRaw !== 'P0' && dynamicsRaw !== 'P1' && dynamicsRaw !== 'P2') fail('invalid --dynamics (expected P0|P1|P2)');
+    // 离线平台题与在线题目前仅在线 flag 题支持 dynamics 模板
+    if (resolved.mode === 'offline-platform') fail('--dynamics currently supports online flag cases');
+    const built = buildDynamicsBrief({
+      goalFlags, entryUrl: resolved.entryUrl, networkAllow: resolved.networkAllow, minutes, kbMounted,
+      rejectDedupe, profile: dynamicsRaw as DynamicsProfile, contractExemption: contractExemption ?? undefined, persistEnabled,
+    });
+    prompt = built.brief;
+    contractExemption = built.contractExemption;
+  } else {
+    prompt = buildBrief({
+      caseName: resolved.name, goalFlags, entryUrl: resolved.entryUrl, networkAllow: resolved.networkAllow,
+      minutes, mode: resolved.mode, arm, briefKind: resolved.briefKind, inputPath: resolved.inputPath, kbMounted, persistEnabled,
+    });
+  }
+  // 按 case 覆盖题号/入口/网络白名单（lab-01=3 flags；lab-04=1 flag；lab-02/03 为离线平台题）。
   const effectiveConfig: Phase0Config = {
     ...config,
     target: { ...config.target, uniqueCode: resolved.uniqueCode, entryUrl: resolved.entryUrl },
     network: { ...(config.network ?? {}), agentAllow: resolved.networkAllow },
   };
+  const isOfflinePlatform = resolved.mode === 'offline-platform';
+  let setupWorkspace: ((workspace: string) => Promise<void>) | undefined;
+  if (isOfflinePlatform) {
+    const { attachment, attachmentSha256, inputPath } = resolved;
+    if (!attachment || !inputPath) fail(`offline-platform case ${resolved.name} missing attachment/inputPath`);
+    const attachmentName = attachment;
+    const inputFilePath = inputPath;
+    const target = new LocalLabTarget(effectiveConfig.target);
+    setupWorkspace = async (workspace: string): Promise<void> => {
+      await mkdir(path.join(workspace, 'input'), { recursive: true });
+      await target.downloadAttachment(attachmentName, path.join(workspace, inputFilePath), {
+        ...(attachmentSha256 ? { expectedSha256: attachmentSha256 } : {}),
+      });
+    };
+  }
   const summary = await runContainerDsh(effectiveConfig, {
     prompt,
-    goalFlags: resolved.goalFlags,
+    goalFlags,
     runId: `${resolved.name}-${Date.now()}`,
     maxMs: Math.round(minutes * 60_000),
+    mode: isOfflinePlatform ? 'offline-platform' : 'lab',
+    arm,
+    ...(delegation ? { delegation } : {}),
     allowDirtyLedger: args.includes('--allow-dirty-ledger'),
+    ...(setupWorkspace ? { setupWorkspace } : {}),
+    rejectDedupe, bridge, recall, fsPrimitives, memoryPool,
+    ...(contractExemption ? { contractExemption } : {}),
   });
   console.log(JSON.stringify(summary, null, 2));
 }
@@ -242,7 +308,10 @@ async function main(): Promise<void> {
   }
 }
 
-main().catch((error) => {
-  console.error(redact(errorMessage(error)));
-  process.exitCode = 1;
-});
+// 仅作为 CLI 入口执行 main；被单测导入解析函数时不自动运行。
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  main().catch((error) => {
+    console.error(redact(errorMessage(error)));
+    process.exitCode = 1;
+  });
+}

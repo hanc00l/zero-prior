@@ -1,0 +1,104 @@
+// tsec 最小系统外层调度纯函数内核：题池过滤、无难度排序、波次重试、窗口与增量归属。
+// 纯函数、零 I/O；严禁读取 ChallengeInfo.difficulty / level 参与排序或预算分层。
+
+import type { ChallengeInfo } from '../targets/local-lab-protocol.ts';
+import type { SlotNetworkSpec } from '../world/firewall.ts';
+import type { TsecRunConfig, TsecRunSummary } from './types.ts';
+
+export function parseCodeList(raw: string | undefined): string[] {
+  if (!raw) return [];
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const part of raw.split(/[\n,]+/)) {
+    const code = part.trim();
+    if (code && !seen.has(code)) { seen.add(code); out.push(code); }
+  }
+  return out;
+}
+
+/** 题集切片过滤：exclude（黑名单）优先于 only（白名单），保持输入顺序。 */
+export function filterChallengeCodes(codes: readonly string[], only: readonly string[] = [], exclude: readonly string[] = []): string[] {
+  const onlySet = new Set(only);
+  const excludeSet = new Set(exclude);
+  return codes.filter((code) => {
+    if (excludeSet.has(code)) return false;
+    if (onlySet.size > 0 && !onlySet.has(code)) return false;
+    return true;
+  });
+}
+
+/** 生成初始题池：exclude 优先 → only → 剔除平台已完成题 → 按 unique_code 码点字典序（不读 difficulty）。 */
+export function selectInitialPool(
+  challenges: readonly ChallengeInfo[],
+  only: readonly string[] = [],
+  exclude: readonly string[] = [],
+): { pool: ChallengeInfo[]; skippedCompleted: ChallengeInfo[] } {
+  const byCode = new Map<string, ChallengeInfo>();
+  for (const ch of challenges) if (!byCode.has(ch.uniqueCode)) byCode.set(ch.uniqueCode, ch);
+  const orderedCodes = filterChallengeCodes([...byCode.keys()], only, exclude).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+  const pool: ChallengeInfo[] = [];
+  const skippedCompleted: ChallengeInfo[] = [];
+  for (const code of orderedCodes) {
+    const ch = byCode.get(code)!;
+    if (ch.isCompleted) skippedCompleted.push(ch);
+    else pool.push(ch);
+  }
+  return { pool, skippedCompleted };
+}
+
+export function validateRunConfig(config: TsecRunConfig): void {
+  if (!Number.isInteger(config.slots) || config.slots < 1 || config.slots > 50) throw new Error('invalid slots: ' + config.slots);
+  if (!Number.isInteger(config.maxAttempts) || config.maxAttempts < 1 || config.maxAttempts > 20) throw new Error('invalid maxAttempts: ' + config.maxAttempts);
+  if (!(config.perTaskMinutes > 0)) throw new Error('invalid perTaskMinutes: ' + config.perTaskMinutes);
+  if (!(config.windowMinutes > 0)) throw new Error('invalid windowMinutes: ' + config.windowMinutes);
+  if (config.closeReserveMinutes < 0 || config.closeReserveMinutes >= config.windowMinutes) throw new Error('invalid closeReserveMinutes: ' + config.closeReserveMinutes);
+  const prepareReserve = config.prepareReserveMinutes ?? 0;
+  if (!Number.isFinite(prepareReserve) || prepareReserve < 0) throw new Error('invalid prepareReserveMinutes: ' + String(config.prepareReserveMinutes));
+  if (config.closeReserveMinutes + prepareReserve >= config.windowMinutes) {
+    throw new Error('closeReserveMinutes + prepareReserveMinutes must be < windowMinutes');
+  }
+  if (!config.platformBaseUrl || !config.platformToken) throw new Error('platformBaseUrl and platformToken required in memory');
+  if (config.runMode === 'hosted' && config.model.baseUrl) {
+    // hosted 网关 URL 由 entry.ts 在启动 DSH 前 fail-closed 校验，这里先校验输入可解析。
+    void new URL(config.model.baseUrl);
+  }
+}
+
+/** 进程退出码映射：0=正常收尾；2=平台凭据 fail-closed；3=平台不可达/熔断。 */
+export function schedulerExitCode(reason: TsecRunSummary['stoppedReason']): number {
+  if (reason === 'auth_fail_closed') return 2;
+  if (reason === 'platform_unreachable' || reason === 'platform_circuit_breaker') return 3;
+  return 0;
+}
+
+/** 窗口熔断：到达 (deadline - 收尾预留) 后禁止派发新任务。 */
+export function shouldStopDispatch(nowMs: number, startedAtMs: number, windowMs: number, closeReserveMs: number): boolean {
+  return nowMs >= startedAtMs + windowMs - closeReserveMs;
+}
+
+/** 判断未完成题是否还值得再排一波 fresh 重试（需给该题预留完整单次预算 + 收尾余量）。 */
+export function canScheduleAnotherAttempt(nowMs: number, startedAtMs: number, windowMs: number, closeReserveMs: number, perTaskMs: number): boolean {
+  if (shouldStopDispatch(nowMs, startedAtMs, windowMs, closeReserveMs)) return false;
+  return nowMs + perTaskMs <= startedAtMs + windowMs - closeReserveMs;
+}
+
+/** 本轮真实增量得分 flag 数：平台账本非零时绝不把开跑前已有 flag 冒领为本轮贡献。 */
+export function computeGainedCorrect(initialCorrect: number, finalCorrect: number): number {
+  return Math.max(0, finalCorrect - initialCorrect);
+}
+
+/** 槽位网络分配：slot 0..230 -> 172.32.0.20..250（避开旧默认 172.32.0.10）。 */
+export function assignSlotNetwork(slotIndex: number, submitPort: number): SlotNetworkSpec {
+  if (!Number.isInteger(slotIndex) || slotIndex < 0 || slotIndex > 230) throw new Error('slotIndex out of range: ' + slotIndex);
+  return { slotId: 's' + slotIndex, containerIp: '172.32.0.' + String(20 + slotIndex), submitPort };
+}
+
+/** 解析附件在平台返回中的下载地址（start.downloadUrls 优先，其次 attachments[].url）。 */
+export function resolveAttachmentDownloadUrl(
+  attachment: { name: string; url?: string },
+  downloadUrls: Record<string, string> | undefined,
+): string | undefined {
+  if (downloadUrls && typeof downloadUrls[attachment.name] === 'string') return downloadUrls[attachment.name];
+  return attachment.url;
+}
+

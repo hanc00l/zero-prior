@@ -155,18 +155,50 @@ export class LocalLabTarget {
   async downloadAttachment(
     name: string,
     destPath: string,
-    options: { expectedSha256?: string; timeoutMs?: number } = {},
+    options: { expectedSha256?: string; timeoutMs?: number; auth?: boolean; downloadUrl?: string } = {},
   ): Promise<AttachmentDownload> {
-    if (!/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(name)) {
+    const nameOk = options.downloadUrl
+      ? Boolean(name) && !name.includes('..') && !/[\\/]/.test(name) && name.trim().length > 0
+      : /^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(name);
+    if (!nameOk) {
       throw new TargetApiError(`invalid attachment name: ${name}`, 400, 'invalid_attachment_name');
     }
-    const url = `${this.baseUrl}/attachments/${encodeURIComponent(name)}`;
-    let response: Awaited<ReturnType<typeof fetch>>;
-    try {
-      response = await fetch(url, { signal: AbortSignal.timeout(options.timeoutMs ?? this.timeouts.downloadMs) });
-    } catch (error) {
-      throw new TargetApiError(`attachment download failed: ${errorMessage(error)}`, undefined, 'attachment_download_failed');
+    const baseOrigin = new URL(this.baseUrl).origin;
+    const url = options.downloadUrl ? new URL(options.downloadUrl, this.baseUrl + '/').toString() : `${this.baseUrl}/attachments/${encodeURIComponent(name)}`;
+    if (new URL(url).origin !== baseOrigin) {
+      throw new TargetApiError(`attachment cross origin forbidden: ${url}`, 400, 'attachment_cross_origin_forbidden');
     }
+    const headers: Record<string, string> = {};
+    if (options.auth) {
+      this.requireToken();
+      headers.Authorization = `Bearer ${this.token}`;
+      headers.BENCHMARK_TOKEN = this.token;
+    }
+    const timeoutMs = options.timeoutMs ?? this.timeouts.downloadMs;
+    const deadline = Date.now() + timeoutMs;
+    let response: Awaited<ReturnType<typeof fetch>> | undefined;
+    let currentUrl = url;
+    for (let hop = 0; hop <= 3; hop += 1) {
+      const remainMs = Math.max(1, deadline - Date.now());
+      try {
+        response = await fetch(currentUrl, { headers, redirect: 'manual', signal: AbortSignal.timeout(remainMs) });
+      } catch (error) {
+        throw new TargetApiError(`attachment download failed: ${errorMessage(error)}`, undefined, 'attachment_download_failed');
+      }
+      if (response.status >= 300 && response.status < 400) {
+        const loc = response.headers.get('location');
+        if (!loc) throw new TargetApiError(`attachment redirect missing location: ${response.status}`, response.status, 'attachment_redirect_invalid');
+        const nextUrl = new URL(loc, currentUrl);
+        // 安全红线：只允许同 origin 重定向，绝不把平台 token 跟随到外部地址。
+        if (nextUrl.origin !== baseOrigin) {
+          throw new TargetApiError(`attachment redirect cross origin forbidden to ${nextUrl.origin}`, response.status, 'attachment_redirect_forbidden');
+        }
+        currentUrl = nextUrl.toString();
+        continue;
+      }
+      break;
+    }
+    if (!response) throw new TargetApiError('attachment too many redirects', 400, 'attachment_redirect_loop');
     if (response.status < 200 || response.status >= 300) {
       const text = await response.text().catch(() => '');
       let json: unknown = {};

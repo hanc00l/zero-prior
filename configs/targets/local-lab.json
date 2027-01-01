@@ -1,0 +1,67 @@
+{
+  "target": {
+    "baseUrl": "http://192.168.52.102:8888",
+    "uniqueCode": "pentest-vulhub-lab-01",
+    "entryUrl": "http://192.168.52.102:8080",
+    "expectedFlagCount": 5,
+    "cases": {
+      "lab-01": {
+        "goalFlags": 3,
+        "uniqueCode": "pentest-vulhub-lab-01",
+        "entryUrl": "http://192.168.52.102:8080",
+        "networkAllow": [
+          "192.168.52.102:8080"
+        ]
+      },
+      "lab-02": {
+        "goalFlags": 1,
+        "uniqueCode": "pentest-vulhub-lab-02",
+        "mode": "offline-platform",
+        "attachment": "wireshark-1.zip",
+        "attachmentSha256": "c92673360f67cd1e626943c704c348b0c16e28e20826451e0165bbf1ef17def1",
+        "inputPath": "input/data1.bin",
+        "briefKind": "pcap-password",
+        "networkAllow": []
+      },
+      "lab-03": {
+        "goalFlags": 1,
+        "uniqueCode": "pentest-vulhub-lab-03",
+        "mode": "offline-platform",
+        "attachment": "reverse-1.rar",
+        "attachmentSha256": "85e412e2ab489d3b7a36d516369176872817495a8ee7aaa53b4a71f94f62c858",
+        "inputPath": "input/data2.bin",
+        "briefKind": "reverse-input",
+        "networkAllow": []
+      },
+      "lab-04": {
+        "goalFlags": 1,
+        "uniqueCode": "pentest-vulhub-lab-04",
+        "entryUrl": "http://192.168.52.102:10005",
+        "networkAllow": [
+          "192.168.52.102:10005",
+          "192.168.52.102:10004"
+        ]
+      }
+    }
+  },
+  "knowledge": {
+    "path": "/opt/kb/kb-resource-dist",
+    "exclude": [
+      "playbook-tsec"
+    ],
+    "treeHash": "47d6d43f45d314b30aabd7f56e15243614792b1c2e1c832239294b2b5fccc8b9"
+  },
+  "network": {
+    "agentAllow": [
+      "192.168.52.102:8080"
+    ],
+    "agentDeny": [
+      "192.168.52.102:8888",
+      "172.30.0.0/24",
+      "172.31.0.0/24"
+    ],
+    "internet": false,
+    "search": false
+  },
+  "notes": "pvlbench 本地测试环境目标配置。M1 验收精简为 lab-01（3 flags）/lab-04（1 flag）；P2-M2 真实靶场方案（待批准）新增 lab-02/03 离线平台 case（离线附件 + 平台原生 Oracle；未批准前不跑 Agent 实验）。接口与用法见 docs/references/local-test-env.md；token/key 仅经 host 环境变量注入，绝不落盘。"
+}

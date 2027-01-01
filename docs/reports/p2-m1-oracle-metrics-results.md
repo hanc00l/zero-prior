@@ -52,14 +52,14 @@
 - `DeriveMetricsInput` 新增 `runStartedAt?: number`；扫描会话时按最早事件时间过滤 `sessionStart < runStartedAt` 的残留/旧会话，并输出 `ignoredStaleSessionCount`；`sessionFileCount` 统计本轮纳入会话数。
 - 会话内 malformed JSON 行不再静默跳过：记录为 `parseErrors`（`<session>: N malformed line(s)`）；会话根目录不可读的 catch 补充说明。
 - `metricsValid` 硬门收紧为：`sessions.length > 0 && rootSessions.length > 0 && calls.size > 0 && parseErrors.length === 0`。
-- [`src/host/container-runner.ts`](../../src/host/container-runner.ts) 调用 `deriveRunMetrics` 时传入 `runStartedAt: startedAt`。
-- 新增 [`tests/run-metrics.test.ts`](../../tests/run-metrics.test.ts)（7 项）：旧会话过滤、默认兼容、无会话无效、无工具调用无效、malformed 行无效、悬空调用与达标后模型步识别、子会话聚合。
+- [`src/world/container.ts`](../../src/world/container.ts)（原 `src/host/container-runner.ts`）调用 `deriveRunMetrics` 时传入 `runStartedAt: startedAt`。
+- 新增 [`tests/unit/run-metrics.test.ts`](../../tests/unit/run-metrics.test.ts)（7 项）：旧会话过滤、默认兼容、无会话无效、无工具调用无效、malformed 行无效、悬空调用与达标后模型步识别、子会话聚合。
 
 ### 3.2 质量门脚本
 
 - 新增 [`scripts/check-docs.ts`](../../scripts/check-docs.ts)（61 行）：扫描 Markdown 相对链接，死链退出码 1。
 - 新增 [`scripts/check-secrets.ts`](../../scripts/check-secrets.ts)（67 行）：扫描真实 flag 形态（`flag{16+ hex}`）、Bearer token、凭据赋值与私钥块；命中只输出位置与规则名，不回显内容。
-- 新增 [`tests/quality-gates.test.ts`](../../tests/quality-gates.test.ts)（3 项，临时目录正/负样例）；`package.json` 增加 `check:docs`、`check:secrets`、`check` 脚本。
+- 新增 [`tests/unit/quality-gates.test.ts`](../../tests/unit/quality-gates.test.ts)（3 项，临时目录正/负样例）；`package.json` 增加 `check:docs`、`check:secrets`、`check` 脚本。
 
 ## 4. 验证记录（2026-12-31）
 
