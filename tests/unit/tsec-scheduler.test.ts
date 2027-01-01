@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseCodeList, filterChallengeCodes, selectInitialPool, shouldStopDispatch, canScheduleAnotherAttempt, computeGainedCorrect, assignSlotNetwork, validateRunConfig, schedulerExitCode } from '../../src/scheduler/core.ts';
+import { parseCodeList, filterChallengeCodes, selectInitialPool, shouldStopDispatch, canScheduleAnotherAttempt, computeGainedCorrect, assignSlotNetwork, validateRunConfig, schedulerExitCode, resolveTerminationReason } from '../../src/scheduler/core.ts';
 import { buildTsecBrief, assertTsecBriefPurity, collectBriefForbiddenFieldValues } from '../../src/scheduler/brief.ts';
 import type { ChallengeInfo } from '../../src/targets/local-lab-protocol.ts';
 import type { TsecRunConfig } from '../../src/scheduler/types.ts';
@@ -16,19 +16,30 @@ test('parseCodeList 与 filterChallengeCodes：exclude 优先于 only，去重�
   assert.deepEqual(filterChallengeCodes(['a', 'b', 'c']), ['a', 'b', 'c']);
 });
 
-test('selectInitialPool：跳过 isCompleted 题、按 uniqueCode 字典序、绝不按 difficulty 排序或入池分层', () => {
+test('selectInitialPool：跳过 isCompleted 或账本已满题、按 uniqueCode 字典序、绝不按 difficulty 排序或入池分层', () => {
   const list = [
     ch('b-02', { difficulty: 'easy' }),
     ch('a-01', { difficulty: 'hard' }),
     ch('c-03', { difficulty: 'medium', isCompleted: true }),
     ch('d-04', { difficulty: 'hard' }),
+    ch('e-05', { isCompleted: false, flagCount: 2, correctFlagCount: 2 }),
+    ch('f-06', { isCompleted: false, flagCount: 2, correctFlagCount: 1 }),
   ];
   const { pool, skippedCompleted } = selectInitialPool(list, [], []);
-  assert.deepEqual(pool.map((x) => x.uniqueCode), ['a-01', 'b-02', 'd-04'], '字典序而非难度 easy 优先');
-  assert.deepEqual(skippedCompleted.map((x) => x.uniqueCode), ['c-03']);
+  assert.deepEqual(pool.map((x) => x.uniqueCode), ['a-01', 'b-02', 'd-04', 'f-06'], '字典序而非难度 easy 优先；部分完成未解题仍在池');
+  assert.deepEqual(skippedCompleted.map((x) => x.uniqueCode), ['c-03', 'e-05']);
   const sliced = selectInitialPool(list, ['b-02', 'c-03'], ['b-02']);
   assert.deepEqual(sliced.pool, []);
   assert.equal(sliced.skippedCompleted.length, 1);
+});
+
+test('resolveTerminationReason 纯函数：区分平台达成、诚实放弃、超时、基础设施失败与异常', () => {
+  assert.equal(resolveTerminationReason({ status: 'completed', goalReached: true }), 'goal_done');
+  assert.equal(resolveTerminationReason({ status: 'already_satisfied', goalReached: true }), 'already_satisfied');
+  assert.equal(resolveTerminationReason({ status: 'completed', goalReached: false }), 'agent_finished_unsolved');
+  assert.equal(resolveTerminationReason({ status: 'timeout', goalReached: false }), 'budget_timeout');
+  assert.equal(resolveTerminationReason({ status: 'infra_failed', goalReached: false }), 'infra_failed');
+  assert.equal(resolveTerminationReason({ status: 'error', goalReached: false }), 'agent_error');
 });
 
 test('窗口熔断与重试预算纯函数 + computeGainedCorrect 增量归属', () => {

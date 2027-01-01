@@ -120,11 +120,21 @@ export interface SchedulerDeps {
 
 export type AttemptStatus = 'completed' | 'timeout' | 'infra_failed' | 'already_satisfied' | 'error';
 
+/** 显式终止原因（C-3 增量，向后兼容可选）：消除 status=completed 但 goalReached=false 的歧义。 */
+export type AttemptTerminationReason =
+  | 'goal_done'
+  | 'already_satisfied'
+  | 'budget_timeout'
+  | 'agent_finished_unsolved'
+  | 'agent_error'
+  | 'infra_failed';
+
 export interface AttemptOutcome {
   uniqueCode: string;
   attempt: number;
   slotIndex: number;
   status: AttemptStatus;
+  terminationReason?: AttemptTerminationReason;
   goalReached: boolean;
   totalFlagCount: number;
   initialCorrect: number;
@@ -162,6 +172,8 @@ export interface TsecRunSummary {
   skippedCompleted: string[];
   challenges: Record<string, {
     initialCorrectAtFirstStart: number;
+    /** 拉题单时刻平台账本快照（C-2 增量可选字段）。 */
+    initialCorrectAtList?: number;
     finalCorrect: number;
     totalFlagCount: number;
     attemptsUsed: number;
@@ -170,4 +182,6 @@ export interface TsecRunSummary {
   attempts: AttemptOutcome[];
   /** 因剩余窗口不足以容纳本题完整预算而未尝试的题号（诚实记录不冒称已跑）。 */
   notAttemptedWindowSkipped?: string[];
+  /** 有重试资格但因剩余窗口放不下完整预算而未进入新波次的题号（C-1 增量可选字段）。 */
+  windowSkippedRetryCodes?: string[];
 }

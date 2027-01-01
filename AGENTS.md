@@ -67,7 +67,7 @@
 
 ```bash
 wc -l AGENTS.md      # 必须 ≤ 200
-npm test             # node --test tests/（当前 145 个单测，均在 tests/unit/ 下）
+npm test             # node --test tests/（当前 149 个单测，均在 tests/unit/ 下）
 npm run typecheck    # tsc --noEmit（strict）
 npm run check        # typecheck + test + 文档链接 + 密钥/GT 明文扫描
 npm run oracle:gate  # 自然法则 Oracle 上岗夹具（2 阳性 + 6 阴性含 /proc 侧信道 + 故障/超时三态与零残留硬断言）

@@ -160,6 +160,11 @@
    - 当前 CTF/tsec 运行默认保留 KB：local 从宿主 KB 根目录按条目只读挂载到 `/opt/kb`，hosted 镜像烘入 `/opt/kb`；内置始终排除 `playbook-tsec`；支持 `--kb-root`/`--kb-include`/`--kb-exclude`/`--no-kb`（local；hosted 由镜像构建期决定）用于先验分账与对照；
    - `run-config.json` 的 `config.kb` 与 manifest `kb` 记录 `{ mounted, source, containerMount, exclude, include }`；Brief `data` 行如实声明 `离线参考资料挂载于 /opt/kb。` 或 `未挂载外部离线参考资料。`，不宣传 KB 内容/用法；
    - `origin` 映射：`unique_code` + 公开 `description` + 授权 `container_addr`/附件是任务初始事实；`target` 是平台 flag；`origin` 不被加工成方法先验；外部评价与目标达成由用户判定，Brief 只陈述契约目标、平台原生判据与世界动力学事实。
+8. **调度一致性与终止原因增量（2027-01-01 A3 用户批准，向后兼容可选字段）**：
+   - **波次容纳一致性（C-1）**：runner 生成下一波 fresh 重试与实际派发统一使用同一容纳谓词（`canFitBudgetInWindow`：`now + 本题budgetMinutes + prepareReserveMinutes + closeReserveMinutes <= windowEnd`）；只在至少一项重试当前可容纳时才写 `wave_enqueue`；有重试资格但因窗口放不下而未进入波次的题号记入可选字段 `summary.windowSkippedRetryCodes`；
+   - **首次基线口径（C-2）**：`summary.challenges[code].initialCorrectAtFirstStart` 为第 1 次 attempt 在 `start` 后重查到的真实平台账本 `initialCorrect`；新增可选字段 `initialCorrectAtList` 保留拉题单时刻的快照。`manifest.tsec.gainedCorrect` 仍是**单次 attempt** 增量，`summary.totals.gainedFlagsTotal` 是整轮跨 attempt 净增量；
+   - **显式终止原因（C-3）**：`AttemptOutcome`、`attempt-summary.json`、`summary.attempts[]` 与 `run-manifest.json` 根级增可选字段 `terminationReason`，取值 `goal_done | already_satisfied | budget_timeout | agent_finished_unsolved | agent_error | infra_failed`；`status` 枚举不变（`status='completed'` 仍可能对应 `terminationReason='agent_finished_unsolved'`，消费方以 `goalReached`/`terminationReason` 判断达成）；
+   - **满账本预跳过（C-4）**：`selectInitialPool` 跳过条件为 `isCompleted || (flagCount > 0 && correctFlagCount >= flagCount)`，预跳过统一计入 `skippedCompleted`，避免满账本但标志滞后的题白开关一次环境。
 
 ---
 

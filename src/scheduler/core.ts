@@ -3,7 +3,7 @@
 
 import type { ChallengeInfo } from '../targets/local-lab-protocol.ts';
 import type { SlotNetworkSpec } from '../world/firewall.ts';
-import type { TsecRunConfig, TsecRunSummary } from './types.ts';
+import type { AttemptStatus, AttemptTerminationReason, TsecRunConfig, TsecRunSummary } from './types.ts';
 
 export function parseCodeList(raw: string | undefined): string[] {
   if (!raw) return [];
@@ -27,7 +27,7 @@ export function filterChallengeCodes(codes: readonly string[], only: readonly st
   });
 }
 
-/** 生成初始题池：exclude 优先 → only → 剔除平台已完成题 → 按 unique_code 码点字典序（不读 difficulty）。 */
+/** 生成初始题池：exclude 优先 → only → 剔除平台已完成或账本已满（isCompleted 或 correctFlagCount>=flagCount）的题 → 按 unique_code 码点字典序（不读 difficulty）。 */
 export function selectInitialPool(
   challenges: readonly ChallengeInfo[],
   only: readonly string[] = [],
@@ -40,7 +40,7 @@ export function selectInitialPool(
   const skippedCompleted: ChallengeInfo[] = [];
   for (const code of orderedCodes) {
     const ch = byCode.get(code)!;
-    if (ch.isCompleted) skippedCompleted.push(ch);
+    if (ch.isCompleted || (ch.flagCount > 0 && ch.correctFlagCount >= ch.flagCount)) skippedCompleted.push(ch);
     else pool.push(ch);
   }
   return { pool, skippedCompleted };
@@ -76,10 +76,23 @@ export function shouldStopDispatch(nowMs: number, startedAtMs: number, windowMs:
   return nowMs >= startedAtMs + windowMs - closeReserveMs;
 }
 
-/** 判断未完成题是否还值得再排一波 fresh 重试（需给该题预留完整单次预算 + 收尾余量）。 */
+/**
+ * @deprecated 向后兼容保留；runner 自 A3 起改用按题真实 budgetMinutes 与 prepareReserve 判断（canFitBudgetInWindow），不再用固定 perTaskMs。
+ * 判断未完成题是否还值得再排一波 fresh 重试。
+ */
 export function canScheduleAnotherAttempt(nowMs: number, startedAtMs: number, windowMs: number, closeReserveMs: number, perTaskMs: number): boolean {
   if (shouldStopDispatch(nowMs, startedAtMs, windowMs, closeReserveMs)) return false;
   return nowMs + perTaskMs <= startedAtMs + windowMs - closeReserveMs;
+}
+
+/** 纯函数：按状态与平台确认结果推导显式终止原因（C-3）。 */
+export function resolveTerminationReason(input: { status: AttemptStatus; goalReached: boolean; error?: string }): AttemptTerminationReason {
+  if (input.status === 'already_satisfied') return 'already_satisfied';
+  if (input.goalReached) return 'goal_done';
+  if (input.status === 'infra_failed') return 'infra_failed';
+  if (input.status === 'timeout') return 'budget_timeout';
+  if (input.status === 'error' || input.error) return 'agent_error';
+  return 'agent_finished_unsolved';
 }
 
 /** 本轮真实增量得分 flag 数：平台账本非零时绝不把开跑前已有 flag 冒领为本轮贡献。 */

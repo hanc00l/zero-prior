@@ -100,7 +100,7 @@ node src/scheduler/cli.ts --mode local \
 
 - 实时事件：`<run-dir>/scheduler-events.jsonl`（事件类型：`attempt_start`、`attempt_end`、`wave_enqueue`，含 `uniqueCode`、`slotIndex`、`initialCorrect`、`finalCorrect`、`closeOk`）。
 - 每题详情：`<run-dir>/<题号>/attempt-<n>/run-manifest.json`（含 `promptPurity`、`tsec.gainedCorrect`、`tsec.budgetMinutes`）与 `metrics.json`。
-  - **注意 `status` 与 `goalReached` 的区别**：`status='completed'` 仅表示 Agent 非超时而正常结束，**不代表解出**（Agent 可能在预算内放弃并退出）；判断本题是否被平台确认必须看 `goalReached=true`、`summary.challenges[code].solvedByThisRun` 与平台题单 `correct_flag_count`，总账看 `fullySolvedThisRunCount`/`gainedFlagsTotal`。
+  - **注意 `status` 与 `goalReached`/`terminationReason` 的区别**：`status='completed'` 仅表示 Agent 非超时而正常结束，**不代表解出**（Agent 可能在预算内放弃并退出）；A3 起新增 `terminationReason`（`goal_done`/`already_satisfied`/`budget_timeout`/`agent_finished_unsolved`/`agent_error`/`infra_failed`）显式区分。判断本题是否被平台确认必须看 `goalReached=true`、`summary.challenges[code].solvedByThisRun` 与平台题单 `correct_flag_count`，总账看 `fullySolvedThisRunCount`/`gainedFlagsTotal`。因窗口放不下而未进入重试波次的题号见 `summary.windowSkippedRetryCodes`。
 - 结束汇总：`<run-dir>/summary.json`，重点字段：
   - `stoppedReason`：`queue_exhausted`（题做完/重试次数用完）、`window_reached`（窗口收尾）、`auth_fail_closed`（平台 token 鉴权失败，退出码 2）、`platform_unreachable`（题单网络/5xx/超时失败，退出码 3）；
   - `totals.gainedFlagsTotal`（本轮净增正确 flag 数）、`fullySolvedThisRunCount`、`leakedEnvCount`（应为 0）、`promptPurityViolations`（应为 0）；
@@ -152,5 +152,5 @@ for (const c of codes) {
 ## 5. 收尾与对账纪律
 
 - **local 开卷记录**：每轮真实 tsec local 接触过的题号、日期、是否出 flag，按仓库规范补记到 `docs/records/exposure-log.md`（本地仿真假题不用记）；2027-01-01 首轮六题已登记。
-- **增量归属口径**：整轮真实净贡献看 `summary.totals.gainedFlagsTotal` 与 `summary.challenges[code]`（跨该题全部 attempt 的净增量）；`manifest.tsec.gainedCorrect = max(0, finalCorrect - 本次attempt的initialCorrect)` 是**单次 attempt** 的增量——多 attempt 且部分 flag 跨轮保留时，逐次 `gainedCorrect` 之和不必等于整轮 `gainedFlagsTotal`，应分层解读。平台账本上开跑前已有的 `initialCorrect` 不是本轮 Agent 挣来的，不能算成本轮增量；平台账本跨 `start`/`close`/多轮保留，已完成（`is_completed` 或账本满）的题会被 `selectInitialPool` 跳过。真实 tsec 的附件由 `start` 后的题目容器 HTTP 服务提供（`start` 返回的 `container_addr` 在 `scope` 与 `manifest.scope.allowTcpEndpoints` 中）。
+- **增量归属口径**：`summary.challenges[code].initialCorrectAtFirstStart` 自 A3 起取第 1 次 attempt `start` 后重查的真实账本（拉题单快照另记于 `initialCorrectAtList`）；整轮真实净贡献看 `summary.totals.gainedFlagsTotal` 与 `summary.challenges[code]`（跨该题全部 attempt 的净增量）；`manifest.tsec.gainedCorrect = max(0, finalCorrect - 本次attempt的initialCorrect)` 是**单次 attempt** 的增量——多 attempt 且部分 flag 跨轮保留时，逐次 `gainedCorrect` 之和不必等于整轮 `gainedFlagsTotal`，应分层解读。平台账本上开跑前已有的 `initialCorrect` 不是本轮 Agent 挣来的，不能算成本轮增量；平台账本跨 `start`/`close`/多轮保留，已完成（`is_completed` 或账本满）的题会被 `selectInitialPool` 跳过。真实 tsec 的附件由 `start` 后的题目容器 HTTP 服务提供（`start` 返回的 `container_addr` 在 `scope` 与 `manifest.scope.allowTcpEndpoints` 中）。
 - **hosted 闭卷终审**：只看平台官方最终结果/分数，不从 stdout/TLS/日志侧路偷运中间状态；**不拿单轮闭卷分数改 prompt 或策略常量**。如需调整策略，改 `src/scheduler/policy.ts` 常量形成新版本候选包（递增版本、重新冻结镜像与配置哈希）再整体送审。

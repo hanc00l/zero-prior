@@ -9,7 +9,7 @@ import { deriveRunMetrics, sha256Hex } from '../metrics/derive.ts';
 import { checkPromptPurity } from '../contract/purity.ts';
 import { buildTsecBrief, assertTsecBriefPurity, collectBriefForbiddenFieldValues } from './brief.ts';
 import { kbManifestInfo } from './knowledge.ts';
-import { computeGainedCorrect, resolveAttachmentDownloadUrl } from './core.ts';
+import { computeGainedCorrect, resolveAttachmentDownloadUrl, resolveTerminationReason } from './core.ts';
 import { taskBudgetMinutes, TSEC_POLICY_DEFAULTS } from './policy.ts';
 import type { AttemptOutcome, AttemptStatus, SchedulerDeps, TsecRunConfig } from './types.ts';
 
@@ -84,8 +84,9 @@ export async function runSingleAttempt(ctx: AttemptContext): Promise<AttemptOutc
 
   const finishWithoutAgent = async (status: AttemptStatus, error: string, totalFlagCount: number, initialCorrect: number): Promise<AttemptOutcome> => {
     const closeOk = await doClose();
+    const terminationReason = resolveTerminationReason({ status, goalReached: status === 'already_satisfied' });
     const out: AttemptOutcome = {
-      uniqueCode: code, attempt: attemptNo, slotIndex, status,
+      uniqueCode: code, attempt: attemptNo, slotIndex, status, terminationReason,
       goalReached: status === 'already_satisfied', totalFlagCount, initialCorrect,
       finalCorrect: initialCorrect, gainedCorrect: 0,
       durationMs: Math.max(0, now() - startedMs), closeOk, leakedEnv: !closeOk,
@@ -276,6 +277,7 @@ export async function runSingleAttempt(ctx: AttemptContext): Promise<AttemptOutc
   const closeOk = await doClose();
   const goalReached = goalDone || finalCorrect >= totalFlagCount;
   const status: AttemptStatus = goalReached ? 'completed' : execTimedOut ? 'timeout' : execError ? 'error' : 'completed';
+  const terminationReason = resolveTerminationReason({ status, goalReached, error: execError });
 
   let metricsValid: boolean | null = null;
   let modelRequestsAfterGoalDone: number | null = null;
@@ -297,6 +299,7 @@ export async function runSingleAttempt(ctx: AttemptContext): Promise<AttemptOutc
       scope: { allowTcpEndpoints: [...scopeEndpoints].sort(), denyAllOtherEgress: true },
       model: config.model,
       delegation: 'off',
+      terminationReason,
       contractExemption: null,
       gateway: { rejectDedupe: config.rejectDedupe },
       capabilities: { bridge: 'off', recall: config.capabilities.recall, fsPrimitives: config.capabilities.fsPrimitives },
@@ -320,7 +323,7 @@ export async function runSingleAttempt(ctx: AttemptContext): Promise<AttemptOutc
   await writeFile(path.join(taskRunDir, 'run-config.json'), JSON.stringify(redactedRunConfig(config, brief, slotIndex, code, attemptNo, budgetMin), null, 2) + '\n');
 
   const outcome: AttemptOutcome = {
-    uniqueCode: code, attempt: attemptNo, slotIndex, status,
+    uniqueCode: code, attempt: attemptNo, slotIndex, status, terminationReason,
     goalReached, totalFlagCount, initialCorrect, finalCorrect,
     gainedCorrect: computeGainedCorrect(initialCorrect, finalCorrect),
     durationMs: Math.max(0, now() - startedMs), closeOk, leakedEnv: !closeOk,

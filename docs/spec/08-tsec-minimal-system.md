@@ -199,7 +199,7 @@
 - **异步槽位池（非整波阻塞）**：
   - 维护 `queue`（待尝试队列）与 `active`（`slotIndex -> 当前任务句柄`）两个内存结构。
   - 任何槽位空出时，立即从 `queue` 头部取下一个任务启动；**不等待其它慢题一起结束**（避免 2 分钟解出的题等 20/30 分钟超时的题这种木桶效应）。
-  - 任务入队顺序：先按初始题池顺序排第 1 波（`attempt = 1`）；**默认 `maxAttempts=2`（首次 + 重试 1 次）**：第 1 波所有题至少尝试过 1 次后，若窗口剩余时间足以容纳下一波预算 + 收尾预留，把第 1 波未完成且 `attempts < maxAttempts` 的题按原顺序排入第 2 波（`fresh` 重试）；若无未完成题或窗口不足以容纳，则不产生第 2 波。注意当前波次门槛仍按 `perTaskMs` 而非多 flag 实际预算计算（R0 审计 F9，启用多波前需修）。
+  - 任务入队顺序：先按初始题池顺序排第 1 波（`attempt = 1`）；**默认 `maxAttempts=2`（首次 + 重试 1 次）**：第 1 波所有题至少尝试过 1 次后，若窗口剩余时间足以容纳下一波预算 + 收尾预留，把第 1 波未完成且 `attempts < maxAttempts` 的题按原顺序排入第 2 波（`fresh` 重试）；若无未完成题或窗口不足以容纳，则不产生第 2 波。波次生成与实际派发共用同一容纳谓词 `canFitBudgetInWindow`（按每题 `budgetMinutes` 含多 flag 倍率，并计入 `prepareReserveMinutes` 与 `closeReserveMinutes`；A3 已修复原 F9/`perTaskMs` 不一致问题）：不满足窗口容纳的重试不写入 `wave_enqueue`，记入 `summary.windowSkippedRetryCodes`。
 - **单题生命周期状态机（纯函数 `reduceTaskEvent` 可单测）**：
   `queued → closing → starting → probing → running → harvesting → (finished | queued_next_attempt)`，任何异常分支都汇入 `harvesting` 确保 `close` 被执行：
   1. **`closing`（开前清场）**：先 `POST /close`（忽略“未在运行”类业务提示，网络错误最多重试 2 次）；目的：释放上一轮可能残留的同名环境，避免资源占用与脏状态。
@@ -422,7 +422,7 @@ data: 平台题面说明：<description 折行单行> 题目附件位于工作�
 - **Brief 携带公开题面**：已批准携带平台公开 `description`（折行单行放入 `data` 行、记录原文 SHA-256），严格剔除 `difficulty`/`level`。
 - **KB 保留与能力开关**：KB 默认保留（排除 `playbook-tsec`，local 宿主只读挂载、hosted 设计为构建期烘入；local 支持 `--no-kb`/`--kb-include`/`--kb-exclude`/`--kb-root` 先验分账）；`fsPrimitives`/`recall` 开，Bridge 关；跨会话自记忆默认关。
 - **并发与预算默认值**：当前默认 `slots = 3`、`perTaskMinutes = 30`、`multiFlagBudgetMultiplier = 1.5`（多 flag 45m）、`maxAttempts = 2`（首次 + 重试 1 次）、`windowMinutes = 90`、`closeReserveMinutes = 2`、`prepareReserveMinutes = 5`（2027-01-01 用户调整）。若平台并发环境配额小于 3，需把 `slots` 调到配额以内。
-- **验证进度**：V1（单测）与 V2（本地仿真）已通过；V3 真实 local 已完成两轮（六题首轮 + 三题 30m/重试 1 次重试，均已登记 `exposure-log`）；A1（文档收口）、A2（run 审计器）、A3（C-1～C-4 调度一致性小修）已由用户于 2027-01-01 批准执行。
+- **验证进度**：V1（单测）与 V2（本地仿真）已通过；V3 真实 local 已完成两轮（六题首轮 + 三题 30m/重试 1 次重试，均已登记 `exposure-log`）；A1（文档收口）、A2（run 审计器 `scripts/audit-tsec-run.ts`）、A3（C-1～C-4 调度一致性小修）已由用户于 2027-01-01 批准并落地。
 
 ### 9.2 当前已批准方向与待决/待资源事项
 
