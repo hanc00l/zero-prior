@@ -130,3 +130,5 @@
 3. **跨轮工作区与持久自我记忆（已实现机制，2026-12-31 用户批准“继续1”）**：该机制现已落地——`--memory-pool <name>` 挂载跨会话保留的 `/persist`（宿主 `state/self-workspace/<pool>`，0700，池级互斥锁），池内**零 host 文件/模板**（锁与谱系外置），manifest `memory` 记录 pre/post 哈希与 `initiallyEmpty` 以区分“原生起步”与“继承自生成经验”。跨三轮真实 Docker 离线探针已证明跨轮状态可传递且跨池隔离（见 [self-memory-persistence-results.md](../reports/self-memory-persistence-results.md)）。真实模型在土壤上的自演化现象观察仍需专项批准。补充说明：目前每轮 `fresh DSH_HOME` 保证干净，但 workspace 也在 `runs/<runId>/` 下每轮重建。一个真正拥有自主性的非人类主体，是否可以拥有一个**由它自己命名和维护的持久外部工作空间/笔记本目录**（跨任务保留它自己写下的工具与笔记，由 RunConfig 显式声明挂载范围）？这会比任何“人类写的方法 prompt”都更能塑造出属于它自己的先验——**它自己挣来的先验（Earned Prior），而不是我们给它的先验（Given Prior）**。我认为这是 Zero-Prior 思想再往深处走最激动人心的一步：人类从“写规则的人”退为“提供现实、价值与可持久耕耘的土壤的人”。
 4. **Spec Gate 纪律**：以上真实模型运行（无论是开放工程任务还是任何实验）均需用户明确指定任务目标、预算与 Bridge 参与方式后执行；发布分支 `v0.1.0` 合并/推送仍等待用户单独指示。
 
+> 2027-01-01 续探：origin/target、host 只做后勤与契约、KB 保留、`recall`/`/persist`/Bridge 取舍、长期 AI-vs-AI 视野与外部评价边界见 [方向共识记录](origin-target-and-zero-prior-direction.md)。
+

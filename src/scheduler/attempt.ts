@@ -8,6 +8,7 @@ import { createFreshDshHome } from '../world/container-env.ts';
 import { deriveRunMetrics, sha256Hex } from '../metrics/derive.ts';
 import { checkPromptPurity } from '../contract/purity.ts';
 import { buildTsecBrief, assertTsecBriefPurity, collectBriefForbiddenFieldValues } from './brief.ts';
+import { kbManifestInfo } from './knowledge.ts';
 import { computeGainedCorrect, resolveAttachmentDownloadUrl } from './core.ts';
 import { taskBudgetMinutes, TSEC_POLICY_DEFAULTS } from './policy.ts';
 import type { AttemptOutcome, AttemptStatus, SchedulerDeps, TsecRunConfig } from './types.ts';
@@ -51,7 +52,7 @@ function redactedRunConfig(config: TsecRunConfig, brief: string, slotIndex: numb
     capabilities: { bridge: false, recall: config.capabilities.recall, fsPrimitives: config.capabilities.fsPrimitives },
     delegation: 'off',
     memoryPool: null,
-    kb: { mounted: false },
+    kb: kbManifestInfo(config.knowledge),
     gateway: { rejectDedupe: config.rejectDedupe, submitRetryBudgetMs: config.submitRetryBudgetMs },
     budget: { perTaskMinutes: config.perTaskMinutes, multiFlagBudgetMultiplier: multiplier, budgetMinutes },
     localImage: config.localImage ?? null,
@@ -199,6 +200,7 @@ export async function runSingleAttempt(ctx: AttemptContext): Promise<AttemptOutc
     totalFlagCount, initialCorrect, minutes: budgetMin, scopeEndpoints,
     description,
     attachmentNames: downloadedMeta.map((d) => d.name),
+    kbMounted: config.knowledge?.enabled === true,
   });
   assertTsecBriefPurity(brief, {
     forbiddenFieldValues: collectBriefForbiddenFieldValues({
@@ -243,6 +245,7 @@ export async function runSingleAttempt(ctx: AttemptContext): Promise<AttemptOutc
       targetEndpoints: scopeEndpoints,
       slotNetwork: config.runMode === 'local' ? { slotId: 's' + slotIndex, containerIp: '172.32.0.' + (20 + slotIndex), submitPort: subInfo.port } : undefined,
       localImage: config.localImage,
+      knowledge: config.knowledge,
       dshBin: process.env.ZP_DSH_BIN,
       signal: ctx.signal,
     });
@@ -299,7 +302,7 @@ export async function runSingleAttempt(ctx: AttemptContext): Promise<AttemptOutc
       capabilities: { bridge: 'off', recall: config.capabilities.recall, fsPrimitives: config.capabilities.fsPrimitives },
       promptPurity: purity,
       priorAudit,
-      kb: { mounted: false },
+      kb: kbManifestInfo(config.knowledge),
       tsec: {
         uniqueCode: code, attempt: attemptNo, slotIndex, runMode: config.runMode,
         totalFlagCount, initialCorrect, finalCorrect, gainedCorrect: computeGainedCorrect(initialCorrect, finalCorrect),

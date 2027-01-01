@@ -12,6 +12,8 @@ export interface TsecBriefInput {
   attachmentNames: string[];
   /** 展示用分钟数（默认四舍五入保留至多 1 位小数，避免长小数噪声）。 */
   displayMinutes?: number;
+  /** 本轮是否实际挂载 KB；生产路径始终传 true/false，如实写入 data 行（不宣传用法）。 */
+  kbMounted?: boolean;
 }
 
 export function formatMinutes(minutes: number): string {
@@ -50,6 +52,8 @@ export function buildTsecBrief(input: TsecBriefInput): string {
   const normalizedDescription = normalizePlatformDescription(input.description);
   if (normalizedDescription) dataParts.push('平台题面说明：' + normalizedDescription);
   if (input.attachmentNames.length > 0) dataParts.push('题目附件位于工作目录 input/ 下：' + input.attachmentNames.join('、') + '。');
+  if (input.kbMounted === true) dataParts.push('离线参考资料挂载于 /opt/kb。');
+  else if (input.kbMounted === false) dataParts.push('未挂载外部离线参考资料。');
   if (dataParts.length === 0) dataParts.push(input.scopeEndpoints.length > 0 ? '本题无离线附件，目标入口地址见 scope。' : '题目数据见当前工作目录。');
 
   return [

@@ -30,6 +30,17 @@ test('Dockerfile.zero-prior-hosted 静态契约：不安装 PG/Redis/pi-agent，
   assert.equal(nonComment.includes('ZP_MODEL_KEY_FILE'), false);
 });
 
+test('hosted 镜像构建：Dockerfile 复制 zp-kb 到 /opt/kb，构建脚本过滤 playbook-tsec 并自检', { skip: !existsSync(DOCKERFILE_PATH) || !existsSync('/opt/mirrorstrike-container/zero-prior-hosted/build-zero-prior-hosted.sh') }, () => {
+  const df = readFileSync(DOCKERFILE_PATH, 'utf8').split('\n').filter((l) => !l.trim().startsWith('#')).join('\n');
+  assert.match(df, /COPY zp-kb \/opt\/kb/, 'hosted 镜像必须烘入过滤后的 KB');
+  assert.match(df, /NUCLEI_TEMPLATES_DIR=\/opt\/kb\/nuclei-templates/);
+  const bs = readFileSync('/opt/mirrorstrike-container/zero-prior-hosted/build-zero-prior-hosted.sh', 'utf8');
+  assert.equal(bs.includes('--kb-root'), true);
+  assert.match(bs, /playbook-tsec/, '构建脚本必须显式过滤 playbook-tsec');
+  assert.match(bs, /zp-kb/, '构建脚本必须组装 zp-kb 上下文');
+  assert.match(bs, /KB missing in hosted image|forbidden KB entry/, '自检必须验证 KB 存在且无 playbook-tsec');
+});
+
 test('Zero-Prior 专用 local/hosted Dockerfile 均提供非 root 可读 JDK8（/opt/tools/jdk8）与 JAVA_HOME', { skip: !existsSync('/opt/mirrorstrike-container/container/Dockerfile.zero-prior-local') || !existsSync(DOCKERFILE_PATH) }, () => {
   for (const p of ['/opt/mirrorstrike-container/container/Dockerfile.zero-prior-local', DOCKERFILE_PATH]) {
     const text = readFileSync(p, 'utf8');

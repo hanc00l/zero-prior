@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer as createTcpServer, type Server } from 'node:net';
-import { mkdtemp, rm, readFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, rm, readFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { runTsecBenchmark } from '../../src/scheduler/runner.ts';
@@ -107,6 +107,9 @@ async function postSubmit(url: string, token: string, value: string): Promise<Re
 
 test('runner 并发与隔离：槽位并发不超过上限、跨槽门卫口令无效、exclude/已完成跳过、零环境泄漏、增量归属、凭据零落盘', async () => {
   const dir = await mkdtemp(path.join(os.tmpdir(), 'zp-tsec-run1-'));
+  const kbRoot = path.join(dir, 'kb-root');
+  await mkdir(path.join(kbRoot, 'vulhub'), { recursive: true });
+  await mkdir(path.join(kbRoot, 'playbook-tsec'), { recursive: true });
   const tcp = await startLoopbackTcp();
   try {
     const sim = makeSimPlatform([
@@ -137,7 +140,11 @@ test('runner 并发与隔离：槽位并发不超过上限、跨槽门卫口令�
         return { exitCode: 0, timedOut: false, durationMs: 10 };
       } finally { activeNow -= 1; }
     };
-    const summary = await runTsecBenchmark(baseConfig(dir, { slots: 2, maxAttempts: 1, perTaskMinutes: 0.03, closeReserveMinutes: 0.005, only: ['c-01', 'c-02', 'c-03', 'c-04', 'c-done', 'c-ex'], exclude: ['c-ex'] }), {
+    const summary = await runTsecBenchmark(baseConfig(dir, {
+      slots: 2, maxAttempts: 1, perTaskMinutes: 0.03, closeReserveMinutes: 0.005,
+      only: ['c-01', 'c-02', 'c-03', 'c-04', 'c-done', 'c-ex'], exclude: ['c-ex'],
+      knowledge: { enabled: true, source: kbRoot, root: kbRoot, exclude: ['playbook-tsec'], include: null },
+    }), {
       listClient: sim.listClient, createPlatformClient: sim.createPlatformClient, executor,
     });
     assert.ok(maxSeen <= 2, '并发槽位不得超过 2，实际 ' + maxSeen);
@@ -163,6 +170,10 @@ test('runner 并发与隔离：槽位并发不超过上限、跨槽门卫口令�
     const summaryJson = JSON.parse(diskSummary) as { config?: Record<string, unknown> };
     assert.equal(summaryJson.config?.multiFlagBudgetMultiplier, 1.5, 'summary 必须记录多 flag 预算倍率');
     assert.equal(summaryJson.config?.localImage, null, 'summary 必须记录 localImage（未指定时为 null）');
+    const kbCfg = summaryJson.config?.kb as { mounted?: boolean; source?: string; exclude?: string[] } | undefined;
+    assert.equal(kbCfg?.mounted, true, 'summary 必须如实记录 KB 挂载');
+    assert.equal(kbCfg?.source, kbRoot);
+    assert.deepEqual(kbCfg?.exclude, ['playbook-tsec']);
     const rootCfg = JSON.parse(diskConfig) as Record<string, unknown>;
     assert.equal(rootCfg.multiFlagBudgetMultiplier, 1.5);
     assert.equal(rootCfg.localImage, null);
@@ -171,10 +182,13 @@ test('runner 并发与隔离：槽位并发不超过上限、跨槽门卫口令�
     assert.equal(c3Cfg.budget?.multiFlagBudgetMultiplier, 1.5);
     assert.equal(c3Cfg.budget?.budgetMinutes, 0.045, '多 flag 题实际预算应落盘（0.03×1.5）');
     assert.equal(c3Cfg.localImage, null);
-    const c3Manifest = JSON.parse(await readFile(path.join(dir, 'c-03', 'attempt-1', 'run-manifest.json'), 'utf8')) as { tsec?: Record<string, unknown> };
+    const c3Manifest = JSON.parse(await readFile(path.join(dir, 'c-03', 'attempt-1', 'run-manifest.json'), 'utf8')) as { tsec?: Record<string, unknown>; kb?: { mounted?: boolean; source?: string }; intent?: { brief?: string } };
     assert.equal(c3Manifest.tsec?.budgetMinutes, 0.045);
     assert.equal(c3Manifest.tsec?.multiFlagBudgetMultiplier, 1.5);
     assert.equal(c3Manifest.tsec?.localImage, null);
+    assert.equal(c3Manifest.kb?.mounted, true);
+    assert.equal(c3Manifest.kb?.source, kbRoot);
+    assert.match(String(c3Manifest.intent?.brief ?? ''), /离线参考资料挂载于 \/opt\/kb。/);
   } finally { await tcp.close(); await rm(dir, { recursive: true, force: true }); }
 });
 

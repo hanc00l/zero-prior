@@ -22,6 +22,7 @@
 | 5 | 镜像与本地资源 | local 独立镜像 `zero-prior-local:latest` 已在本地 Docker（**不压缩**）；磁盘 ≥10GB 空闲、内存足够 3 容器并发 | 专用托管镜像已构建、压缩包 `<3072 MB`、烘真实限额 key 且哈希已冻结 |
 | 6 | Docker 与防火墙权限 | `docker network ls` 可用 `zp-agent-net`（缺了 runner 会自动建）；当前用户可免密 `sudo iptables`（local 白名单依赖） | 不依赖 iptables（靠凭证域隔离） |
 | 7 | 切片范围确认 | `BENCHMARK_ONLY`（只选）与 `BENCHMARK_EXCLUDE`（排除）想清楚；**排除优先于白名单** | 由平台/提交参数注入同名变量 |
+| 8 | KB 保留与范围 | 默认从 `/opt/kb/kb-resource-dist` 按条目只读挂载到 `/opt/kb`，内置排除 `playbook-tsec`；做无 KB/白名单对照时显式 `--no-kb` / `--kb-include` / `--kb-exclude`（或 `ZP_KB_*`）；`--kb-root` 可改根目录 | 镜像构建期烘入 `/opt/kb`（过滤 `playbook-tsec`）；当前按用户指示暂不构建 hosted 镜像，后续需要托管模式时重建并核对 KB |
 
 ### 2.1 只读检查平台题号与当前状态（只发 `GET`，不改平台任何状态）
 
@@ -80,7 +81,8 @@ node src/scheduler/cli.ts --mode local \
 
 - 本地仿真离线测试行为细节时，可用环境变量临时缩短时间（**仅测试用，正式跑分请用常量默认**）：
   例如 `BENCHMARK_WINDOW_MINUTES=5 BENCHMARK_PER_TASK_MINUTES=2 BENCHMARK_MAX_ATTEMPTS=1 BENCHMARK_ONLY='<某题>' node src/scheduler/cli.ts --mode local ...`。
-- local 自包含模式下，Agent 容器不挂载宿主代码/运行时、以宿主 uid/gid 运行、网关不改写、平台 token 不进入容器。
+- local 自包含模式下，Agent 容器不挂载宿主代码/运行时、以宿主 uid/gid 运行、网关不改写、平台 token 不进入容器；但**默认只读挂载宿主 KB** 到 `/opt/kb`（排除 `playbook-tsec`）。用 `--no-kb` 可显式关闭 KB（先验分账/对照）；`--kb-root`、`--kb-include`、`--kb-exclude`（或 `ZP_KB_ROOT`/`ZP_KB_INCLUDE`/`ZP_KB_EXCLUDE`）可调整范围。
+- 本手册不设分数目标；运行结束只如实报告过程与平台事实，是否达成由用户判定。
 
 ### 3.3 hosted 模式启动（构建与上传，不在本机跑闭卷）
 
@@ -98,7 +100,8 @@ node src/scheduler/cli.ts --mode local \
 - 结束汇总：`<run-dir>/summary.json`，重点字段：
   - `stoppedReason`：`queue_exhausted`（题做完/重试次数用完）、`window_reached`（窗口收尾）、`auth_fail_closed`（平台 token 鉴权失败，退出码 2）、`platform_unreachable`（题单网络/5xx/超时失败，退出码 3）；
   - `totals.gainedFlagsTotal`（本轮净增正确 flag 数）、`fullySolvedThisRunCount`、`leakedEnvCount`（应为 0）、`promptPurityViolations`（应为 0）；
-  - `notAttemptedWindowSkipped`：因剩余窗口放不下完整预算而未尝试的题号列表。
+  - `notAttemptedWindowSkipped`：因剩余窗口放不下完整预算而未尝试的题号列表；
+  - `config.kb` / 每题 `run-manifest.json` 的 `kb`：记录 `mounted/source/containerMount/exclude/include`，用于核对 KB 保留与先验分账（Brief 的 `data` 行也会如实写“离线参考资料挂载于 /opt/kb。”或“未挂载外部离线参考资料。”）。
 
 ### 4.2 异常处置对照表
 

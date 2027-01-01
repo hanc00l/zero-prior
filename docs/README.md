@@ -57,7 +57,7 @@ docs/
 | [spec/05-p2-m2-research-plan.md](spec/05-p2-m2-research-plan.md) | P2-M2 方案（v0.2，已执行） | 真实靶场版：pvlbench 批次与运维、Model Prior Atlas、H4 消融、自发分工观察、暴露限制；**不自建题池** |
 | [spec/07-paradigm-I-blackboard-zero.md](spec/07-paradigm-I-blackboard-zero.md) | 范式 I 研究设计蓝图（方向已选定，实验待专项批准） | Blackboard-Zero 环境纯化（include 白名单/零 KB）、去记忆化题源约束、P0/P1/P2 纯动力学三臂、盲标指标与 Report-as-Code |
 | [spec/06-p2-m3-plan.md](spec/06-p2-m3-plan.md) | P2-M3 方案（草案；暂缓/待批准） | mirrorStrike 受控对照设计、就绪度、任务集限制（无未见留出）、P2-M4 前置评估与审批点；用户 2026-12-31 指示暂不进行下一阶段对比试验 |
-| [spec/08-tsec-minimal-system.md](spec/08-tsec-minimal-system.md) | tsec 最小系统设计（V1–V2 已实施验证；V3/V4 待批准） | 面向 tsec 拿高分（P2-M4 主线重聚焦）：平台原生契约 vs mirrorStrike 私有策略区分、单点持密拓扑、local 子容器 / hosted 直跑双后端、极简无难度槽位/波次调度、纯动力学 Brief、V1–V4 分阶段验证 |
+| [spec/08-tsec-minimal-system.md](spec/08-tsec-minimal-system.md) | tsec 最小系统设计（V1–V2、R0 与 KB 保留已落地；V3/V4 待批准；hosted 镜像暂不构建） | 面向 CTF/tsec 场景（外部评价由用户判定）：平台原生契约 vs mirrorStrike 私有策略区分、单点持密拓扑、local 子容器 / hosted 直跑双后端、极简无难度槽位/波次调度、纯动力学 Brief、**KB 保留**（排除 `playbook-tsec`）、origin/target/host 角色、长期 AI-vs-AI 只保留视野 |
 
 ### 3.2 非规范记录（records/）
 
@@ -66,6 +66,7 @@ docs/
 - [records/target-ops-log.md](records/target-ops-log.md)：远端 pvlbench 运维记录（启停、重置账本、换 flag、只读状态核对）；不含 token/flag 明文。
 - [records/model-prior-atlas.md](records/model-prior-atlas.md)：Model Prior Atlas 初版（P-01–P-08 编码表、证据/反例、状态与更新规则）。
 - [records/nonhuman-perspective-and-blackboard-architecture.md](records/nonhuman-perspective-and-blackboard-architecture.md)：非人类视角思想再探讨（放弃考试裁决、上下文真实性/动力学 vs 策略、自我连续性与桥）与 Blackboard 运行时本体实现记录（桌面脚手架污染实证、promptPurity、Bridge v0/recall/fs 原语）。
+- [records/origin-target-and-zero-prior-direction.md](records/origin-target-and-zero-prior-direction.md)：2027-01-01 方向共识（The Machine 号码=origin、target=flag、host 只做后勤与契约；KB 保留；recall/fsPrimitives 开启、`/persist` 与 Bridge 默认关；长期 AI-vs-AI 只保留视野；外部评价由用户判定，项目不写具体分数/不设评分目标）。
 
 ### 3.3 实证报告（reports/）
 
@@ -94,6 +95,7 @@ docs/
 | [reports/local-image-and-policy-review-results.md](reports/local-image-and-policy-review-results.md) | Local 独立镜像与调度策略复核报告（含 RUNBOOK 取舍分析） | local 独立镜像仅存本地 Docker 不压缩、零挂载自包含仿真通过；策略常量 3/20m/多flag×1.5/1次/90m 集中 policy.ts 并支持 env 覆盖，窗口按题预算判断防 Brief 时间虚标，only/exclude 对齐 mirrorStrike；117 单测全绿 |
 | [reports/audit-07f2ee5-to-24b877a-and-tsec-readiness.md](reports/audit-07f2ee5-to-24b877a-and-tsec-readiness.md) | 07f2ee5..24b877a 过程/文档/代码审计、Zero-Prior 思想回顾与 tsec local 就绪方案 | 只读审计（未改运行代码/未连真实 tsec）：确认 117 单测与门禁全绿、边界与镜像产物干净；发现 F1 多行题面击穿 8 行 Brief、F2 start 重试/空地址、F3 模型 key `/proc` 残余、F4 非 root Java 环境等；给出 R0–R4 分阶段方案与 local 开跑检查清单，修复待批准 |
 | [reports/r0-fixes-and-tsec-readiness-recheck.md](reports/r0-fixes-and-tsec-readiness-recheck.md) | R0 修复与本地 tsec 就绪复核报告 | 用户批准 R0 后修复 F1/F2/F4/F5/F6/F7/F11（F3 按指示复用现有 key、不单独隔离）；126/126 单测、typecheck/check/oracle gate 通过；重建 local 镜像（ID 082a4e57…，含 `/opt/tools/jdk8`，不压缩无 key）；local standalone 与 legacy local 仿真通过；真实 tsec 仍需 VPN/token/key 与 R1/R2 批准 |
+| [reports/kb-retention-and-direction-update-results.md](reports/kb-retention-and-direction-update-results.md) | KB 保留与方向共识落地实现验证报告（2027-01-01） | KB 默认保留（local 宿主只读挂载、hosted 构建期烘入，排除 `playbook-tsec`；`--no-kb`/include/exclude 可切换）；Brief/manifest/run-config 如实记录 KB 事实；133/133 单测与 check 通过；local 镜像重建（ID f7b83ea9…）与带 KB 仿真通过；hosted 镜像按用户指示暂不构建；未连真实 tsec |
 | [reports/p2-m1-m2-p0-p1-remediation.md](reports/p2-m1-m2-p0-p1-remediation.md) | P0/P1 修复闭环报告 | 门卫三态与重投恢复、自然法则防 /proc 侧信道与超时零残留加固、派生产物脱敏、manifest/run-config v1.2、互斥锁、Report-as-Code；62 测试与 12 项 Oracle gate 全过；未跑 Agent 实验 |
 | [reports/p2-m1-m2-audit-and-philosophy-review.md](reports/p2-m1-m2-audit-and-philosophy-review.md) | P2-M1～M2 独立审核与思想研究 | 异模型只读审查（代码/契约/日志机器对账）：A 类红线问题（判分器异常判错、KB 题解污染、flag 落盘日志、Spec Gate）、B 类契约/工程缺口、C 类构念效度；Zero-Prior 思想再探讨与分层修复方案（代码未改，待批准） |
 

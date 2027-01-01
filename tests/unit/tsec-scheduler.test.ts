@@ -111,6 +111,22 @@ test('collectBriefForbiddenFieldValues：仅对非题面公开词的 difficulty 
   assert.throws(() => assertTsecBriefPurity(brief.replace('goal: ', 'goal: level: 1 ')), /forbidden prior pattern/);
 });
 
+test('buildTsecBrief KB 事实：挂载/未挂载如实写入 data 行且仍恰好 8 行；不宣传 KB 用法', () => {
+  const base = { totalFlagCount: 2, initialCorrect: 0, minutes: 20, scopeEndpoints: ['10.10.0.5:8080'], description: '平台题面', attachmentNames: [] };
+  const mounted = buildTsecBrief({ ...base, kbMounted: true });
+  assertTsecBriefPurity(mounted);
+  assert.equal(mounted.split('\n').length, 8);
+  assert.match(mounted, /离线参考资料挂载于 \/opt\/kb。/);
+  const dataLine = mounted.split('\n').find((line) => line.startsWith('data: ')) ?? '';
+  assert.doesNotMatch(dataLine, /playbook|检索|建议/i, 'KB 事实行不宣传 KB 用法/内容');
+  const unmounted = buildTsecBrief({ ...base, kbMounted: false });
+  assertTsecBriefPurity(unmounted);
+  assert.match(unmounted, /未挂载外部离线参考资料。/);
+  const unknown = buildTsecBrief(base);
+  assertTsecBriefPurity(unknown);
+  assert.doesNotMatch(unknown, /离线参考资料/);
+});
+
 test('buildTsecBrief 离线附件题：正向声明仅限本地工作目录，不含 IP 目标；固定模板含策略词或难度值时被纯度断言拒绝', () => {
   const brief = buildTsecBrief({
     totalFlagCount: 1, initialCorrect: 0, minutes: 15,

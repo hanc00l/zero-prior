@@ -6,6 +6,7 @@ import { appendFile, mkdir, writeFile } from 'node:fs/promises';
 import type { ChallengeInfo } from '../targets/local-lab-protocol.ts';
 import { selectInitialPool, validateRunConfig, shouldStopDispatch, canScheduleAnotherAttempt } from './core.ts';
 import { taskBudgetMinutes, pickNextDispatchableIndex, TSEC_POLICY_DEFAULTS } from './policy.ts';
+import { kbManifestInfo } from './knowledge.ts';
 import { runSingleAttempt } from './attempt.ts';
 import type { AttemptOutcome, SchedulerDeps, TsecRunSummary, TsecRunConfig } from './types.ts';
 
@@ -30,7 +31,7 @@ function sanitizeConfigForDisk(config: TsecRunConfig): Record<string, unknown> {
     localImage: config.localImage ?? null,
     rejectDedupe: config.rejectDedupe, submitRetryBudgetMs: config.submitRetryBudgetMs,
     capabilities: { bridge: false, recall: config.capabilities.recall, fsPrimitives: config.capabilities.fsPrimitives },
-    model: config.model, memoryPool: null, kb: { mounted: false },
+    model: config.model, memoryPool: null, kb: kbManifestInfo(config.knowledge),
     redactedFields: ['platformToken', 'modelApiKey'],
   };
 }

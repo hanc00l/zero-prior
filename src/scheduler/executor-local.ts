@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { ensureAgentNetwork, applyAgentFirewall, cleanupAgentFirewall, type SlotNetworkSpec } from '../world/firewall.ts';
 import { resolveModelEndpoint, type ModelEndpoint } from '../world/container-env.ts';
 import { runSpawnCapture } from './exec-utils.ts';
+import { tsecKbMountArgs } from './knowledge.ts';
 import type { ExecutorFn, ExecutorInput } from './types.ts';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
@@ -82,6 +83,7 @@ export function buildLocalDockerPlan(input: ExecutorInput, containerName: string
         '-v', `${input.workspaceDir}:/workspace:rw`,
         '--tmpfs', '/opt/mirrorstrike:ro',
       ];
+  const kbMountArgs = tsecKbMountArgs(input.knowledge);
   const userArgs = input.localImage
     ? ['--user', `${typeof process.getuid === 'function' ? process.getuid() : 1000}:${typeof process.getgid === 'function' ? process.getgid() : 1000}`]
     : [];
@@ -91,6 +93,7 @@ export function buildLocalDockerPlan(input: ExecutorInput, containerName: string
     '--network', NET_NAME, '--ip', spec.containerIp,
     ...addHostArgs,
     ...mountArgs,
+    ...kbMountArgs,
     '-w', '/workspace',
     ...containerEnvPairs(input),
     '--entrypoint', NODE_BIN,

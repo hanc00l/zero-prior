@@ -9,6 +9,7 @@ import { LocalLabTarget } from '../targets/local-lab.ts';
 import { rewriteGatewayUrl, assertHostedGatewayUrl } from '../contract/gateway-url.ts';
 import { resolvePolicyFromEnv } from './policy.ts';
 import { schedulerExitCode } from './core.ts';
+import { parseKnowledgeOptions, resolveLocalKnowledge, resolveHostedKnowledge } from './knowledge.ts';
 import { runTsecBenchmark } from './runner.ts';
 import { runLocalExecutor } from './executor-local.ts';
 import { runHostedExecutor } from './executor-hosted.ts';
@@ -101,6 +102,8 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
 
   const policy = resolvePolicyFromEnv(process.env);
   const localImage = argValue(argv, '--local-image') ?? process.env.ZP_LOCAL_IMAGE;
+  const kbOptions = parseKnowledgeOptions(argv, process.env);
+  const knowledge = mode === 'hosted' ? resolveHostedKnowledge(kbOptions) : resolveLocalKnowledge(kbOptions);
   const config: TsecRunConfig = {
     runId, runMode: mode,
     slots: Math.round(numArg(argValue(argv, '--slots'), policy.slots)),
@@ -123,6 +126,7 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
     },
     modelApiKey, platformBaseUrl, platformToken, runRootDir,
     ...(localImage ? { localImage } : {}),
+    ...(knowledge ? { knowledge } : {}),
   };
 
   const factory = makeLocalLabClientFactory(platformBaseUrl, platformToken);

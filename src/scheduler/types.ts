@@ -10,6 +10,15 @@ export interface TsecCapabilities {
   recall: boolean;
 }
 
+export interface TsecKnowledgeConfig {
+  enabled: boolean;
+  /** local=宿主 KB 根目录；hosted=image:/opt/kb（镜像内置，无 root）。 */
+  source: string;
+  root?: string;
+  exclude: string[];
+  include?: string[] | null;
+}
+
 export interface TsecModelConfig {
   provider: string;
   model: string;
@@ -35,6 +44,8 @@ export interface TsecRunConfig {
   rejectDedupe: boolean;
   submitRetryBudgetMs: number;
   capabilities: TsecCapabilities;
+  /** 知识库保留配置：默认挂载（排除 playbook-tsec）；显式 --no-kb 时为 undefined。 */
+  knowledge?: TsecKnowledgeConfig;
   model: TsecModelConfig;
   /** 仅内存持有：模型 API key（绝不写入 run-config.json / manifest / stdout）。 */
   modelApiKey: string;
@@ -68,6 +79,7 @@ export interface ExecutorInput {
   targetEndpoints: string[];
   slotNetwork?: SlotNetworkSpec;
   localImage?: string;
+  knowledge?: TsecKnowledgeConfig;
   dshBin?: string;
   signal?: AbortSignal;
 }
