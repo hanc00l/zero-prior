@@ -1,11 +1,11 @@
-// tsec 调度策略常量与纯函数（用户 2026-12-31 指定基线：3 槽位 / 20m / 多 flag ×1.5 / 最多 1 次 / 总窗口 90m）。
+// tsec 调度策略常量与纯函数（用户 2026-12-31 指定基线；2027-01-01 用户调整为：3 槽位 / 30m / 多 flag ×1.5 / 重试 1 次（maxAttempts=2） / 总窗口 90m）。
 // 优先级：CLI 显式参数 > 环境变量（测试传入）> 本文件代码常量默认值（修改策略只需改 TSEC_POLICY_DEFAULTS 或用 env 覆盖）。
 
 export const TSEC_POLICY_DEFAULTS = {
   slots: 3,
-  perTaskMinutes: 20,
+  perTaskMinutes: 30,
   multiFlagBudgetMultiplier: 1.5,
-  maxAttempts: 1,
+  maxAttempts: 2,
   windowMinutes: 90,
   closeReserveMinutes: 2,
   /** 开题准备预留（start/TCP 探活/附件下载等开销），计入窗口容纳判断，避免 Brief 预算虚标。 */

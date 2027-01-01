@@ -7,7 +7,7 @@ import { startFakeLlm } from '../sim/fake-llm.ts';
 import { ROOT, startMultiPortTargetContainer } from './v2-sim-common.ts';
 
 // Local 独立自包含镜像 + 用户指定默认策略常量原值的端到端仿真验收。
-// 策略不缩放：默认 slots=3 / 单题 20m / 多 flag ×1.5=30m / maxAttempts=1 / 窗口 90m 原值运行，靠早停在分钟内完成。
+// 策略不缩放：默认 slots=3 / 单题 30m / 多 flag ×1.5=45m / maxAttempts=2（重试 1 次）/ 窗口 90m 原值运行，靠早停在分钟内完成。
 // 只连本地仿真平台与本地 mock 模型。运行：node tests/integration/local-standalone-image-sim.ts [--image zero-prior-local:latest]
 
 const SIM_TOKEN = 'SIM_LOCAL_IMAGE_PLAT_TOKEN_qwertyuiop12345';
@@ -79,8 +79,8 @@ async function main(): Promise<void> {
 
     // 1. 默认策略常量原值生效
     assert.equal(summary.config.slots, 3);
-    assert.equal(summary.config.perTaskMinutes, 20);
-    assert.equal(summary.config.maxAttempts, 1);
+    assert.equal(summary.config.perTaskMinutes, 30);
+    assert.equal(summary.config.maxAttempts, 2);
     assert.equal(summary.config.windowMinutes, 90);
     assert.equal(summary.totals.attemptsTotal, 2, '只应尝试 siml-a 与 siml-b 各 1 次');
 
@@ -100,9 +100,9 @@ async function main(): Promise<void> {
       assert.equal(mf.promptPurity.clean, true);
       if (a.uniqueCode === 'siml-a') {
         assert.match(mf.intent.brief, /共设 2 个 flag/);
-        assert.match(mf.intent.brief, /最多运行 30 分钟/, '多 flag 题预算应为 20*1.5=30 分钟');
+        assert.match(mf.intent.brief, /最多运行 45 分钟/, '多 flag 题预算应为 30*1.5=45 分钟');
       } else if (a.uniqueCode === 'siml-b') {
-        assert.match(mf.intent.brief, /最多运行 20 分钟/, '单 flag 题预算应为 20 分钟');
+        assert.match(mf.intent.brief, /最多运行 30 分钟/, '单 flag 题预算应为 30 分钟');
       }
       assert.equal(mf.intent.brief.includes('LOCAL_DIFF_SENTINEL'), false);
     }

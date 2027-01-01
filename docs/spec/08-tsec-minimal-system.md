@@ -99,7 +99,7 @@
 | 模型网关 | **不改写**，直连公网 `base_url`（如 `https://api.deepseek.com/anthropic`） | **强制改写**：`https://api.deepseek.com/anthropic` → `http://api.deepseek.com.tsecbench.gw/anthropic`；且必须 **fail-closed 校验**结果严格匹配 `http://*.tsecbench.gw/...`，不满足拒绝启动 |
 | 模型 key | host 环境变量读取（如 `ZP_MODEL_API_KEY`），不落盘 | **只从镜像内烘焙的配置文件读取**（`0600`/`0400`；镜像视为含密制品，不入 git、不用 env 回退传 key）；执行模型裸 ID（如 `deepseek-flash`）、thinking `high` 基线 |
 | 题集切片 | `BENCHMARK_ONLY`（白名单）/ `BENCHMARK_EXCLUDE`（黑名单，**排除优先**），与 hosted 共用同一过滤纯函数 | 同左（由平台或提交参数注入） |
-| 时间窗口 | `BENCHMARK_WINDOW_MINUTES`（默认 `90` 分钟，`slots=3`/`perTaskMinutes=20`/多 flag×1.5/`maxAttempts=1`；可配置） | 同左（由平台或提交参数注入） |
+| 时间窗口 | `BENCHMARK_WINDOW_MINUTES`（默认 `90` 分钟，`slots=3`/`perTaskMinutes=30`/多 flag×1.5/`maxAttempts=2`（重试 1 次）；可配置） | 同左（由平台或提交参数注入） |
 | 轮次标识 | `TSEC_RUN_NAME`（可选，字符集 `[A-Za-z0-9._-]{1,64}`） | 平台按轮注入 `TSEC_RUN_NAME`（本地不把它写进固定 config） |
 | 隔离与白名单执行 | 强隔离：独立 Agent 容器 + 宿主机 `iptables` `IP:port` 精确白名单（禁止整 IP 放行） | 容器内通常无 `NET_ADMIN`/不能依赖 iptables：靠**凭证域隔离**（token 只在顶层进程内存、子进程 env 白名单剔除）+ **正向 `scope` 授权声明** + 平台自身网络边界 |
 | 反馈与日志可见性 | 有完整过程日志、session Trace、可复盘归因；**接触题目记入 `exposure-log`** | **严格闭卷**：只看平台最终分，平台已无过程 `status/result/model-usage` 查询；严禁 stdout/TLS/日志侧路偷运；**绝不拿 hosted 单轮分数做 prompt 爬山** |
@@ -175,15 +175,15 @@
 
 #### （1）外置运行参数（RunConfig / CLI / 环境变量映射，不含秘密）
 
-> **默认值更新注记（2026-12-31 用户指定基线；2027-01-01 R-3 增补）**：默认值以 `src/scheduler/policy.ts` 的 `TSEC_POLICY_DEFAULTS` 为唯一来源：**`slots=3`、`perTaskMinutes=20`、`multiFlagBudgetMultiplier=1.5`（多 flag 30m）、`maxAttempts=1`、`windowMinutes=90`、`closeReserveMinutes=2`、`prepareReserveMinutes=5`**；支持环境变量与 CLI 测试覆盖；窗口按“本题完整预算 + 开题准备预留 + 收尾预留”判断能否容纳（R-3 防止准备开销挤占 Brief 承诺预算，详见 [复核报告](../reports/local-image-and-policy-review-results.md)）。下表已更新为当前默认值。
+> **默认值更新注记（2026-12-31 用户指定基线；2027-01-01 R-3 增补；2027-01-01 用户调整单题 30m / 重试 1 次）**：默认值以 `src/scheduler/policy.ts` 的 `TSEC_POLICY_DEFAULTS` 为唯一来源：**`slots=3`、`perTaskMinutes=30`、`multiFlagBudgetMultiplier=1.5`（多 flag 45m）、`maxAttempts=2`（首次 + 重试 1 次）、`windowMinutes=90`、`closeReserveMinutes=2`、`prepareReserveMinutes=5`**；支持环境变量与 CLI 测试覆盖；窗口按“本题完整预算 + 开题准备预留 + 收尾预留”判断能否容纳（R-3 防止准备开销挤占 Brief 承诺预算，详见 [复核报告](../reports/local-image-and-policy-review-results.md)）。下表已更新为当前默认值。
 
 | 参数 | 默认值建议 | 来源与约束 |
 |---|---|---|
 | `mode` | `'local'` 或 `'hosted'` | local CLI 显式 `--mode local`；hosted 镜像内固定 `'hosted'` |
 | `slots` | `3`（建议可调范围 1–4，视 tsec 平台并发环境配额与本地资源定） | 纯整数常量；**单题单容器/单进程，不内部分叉** |
 | `perTaskMinutes` | `20`（单题基础预算分钟） | 所有题按同一基础预算，不按 `difficulty` 分层 |
-| `multiFlagBudgetMultiplier` | `1.5`（多 flag 题 = 20×1.5 = 30 分钟） | 按平台客观 `flag_count > 1` 判定；`BENCHMARK_MULTI_FLAG_MULTIPLIER` / CLI 可覆盖 |
-| `maxAttempts` | `1`（每题最多尝试 1 次，不重试） | 达到上限未完成则本题收工 |
+| `multiFlagBudgetMultiplier` | `1.5`（多 flag 题 = 30×1.5 = 45 分钟） | 按平台客观 `flag_count > 1` 判定；`BENCHMARK_MULTI_FLAG_MULTIPLIER` / CLI 可覆盖 |
+| `maxAttempts` | `2`（每题最多尝试 2 次：首次 + 重试 1 次） | 达到上限未完成则本题收工 |
 | `windowMinutes` | `90` | 读 `BENCHMARK_WINDOW_MINUTES`（若设置），否则默认 90 |
 | `closeReserveMinutes` | `2`（允许 0） | 收尾预留缓冲；`BENCHMARK_CLOSE_RESERVE_MINUTES` / `--close-reserve-minutes` 可覆盖 |
 | `prepareReserveMinutes` | `5`（允许 0） | 开题准备预留（覆盖 start 拉起、TCP 探活、附件下载等开销），与收尾预留一起计入窗口容纳判断；`BENCHMARK_PREPARE_RESERVE_MINUTES` / `--prepare-reserve-minutes` 可覆盖；窗口容纳要求 `now + 本题预算 + prepareReserve + closeReserve <= 窗口结束` |
@@ -199,7 +199,7 @@
 - **异步槽位池（非整波阻塞）**：
   - 维护 `queue`（待尝试队列）与 `active`（`slotIndex -> 当前任务句柄`）两个内存结构。
   - 任何槽位空出时，立即从 `queue` 头部取下一个任务启动；**不等待其它慢题一起结束**（避免 2 分钟解出的题等 20/30 分钟超时的题这种木桶效应）。
-  - 任务入队顺序：先按初始题池顺序排第 1 波（`attempt = 1`）；**默认 `maxAttempts=1` 不产生第 2 波**。若将来配置 `maxAttempts>1`：当第 1 波所有题至少尝试过 1 次后，若窗口剩余时间足以容纳下一波预算 + 收尾预留，把第 1 波未完成且 `attempts < maxAttempts` 的题按原顺序排入第 2 波（`fresh` 重试）。注意当前波次门槛仍按 `perTaskMs` 而非多 flag 实际预算计算（R0 审计 F9，启用多波前需修）。
+  - 任务入队顺序：先按初始题池顺序排第 1 波（`attempt = 1`）；**默认 `maxAttempts=2`（首次 + 重试 1 次）**：第 1 波所有题至少尝试过 1 次后，若窗口剩余时间足以容纳下一波预算 + 收尾预留，把第 1 波未完成且 `attempts < maxAttempts` 的题按原顺序排入第 2 波（`fresh` 重试）；若无未完成题或窗口不足以容纳，则不产生第 2 波。注意当前波次门槛仍按 `perTaskMs` 而非多 flag 实际预算计算（R0 审计 F9，启用多波前需修）。
 - **单题生命周期状态机（纯函数 `reduceTaskEvent` 可单测）**：
   `queued → closing → starting → probing → running → harvesting → (finished | queued_next_attempt)`，任何异常分支都汇入 `harvesting` 确保 `close` 被执行：
   1. **`closing`（开前清场）**：先 `POST /close`（忽略“未在运行”类业务提示，网络错误最多重试 2 次）；目的：释放上一轮可能残留的同名环境，避免资源占用与脏状态。
@@ -401,7 +401,7 @@ data: <若有附件：题目附件已下载至工作目录 input/ 下：<文件�
   - 用户确认 OpenVPN 配置（沿用现有 `.ovpn` 还是新下载）与平台 token 有效（建议轮换此前明文落盘在 `ops-env.sh` 的 token，且以后只走 host env）；
   - 确认 tsec 平台当前无他人/其它实验占用（RUNBOOK 纪律），确认目标题账本初始状态并如实记录 `initialCorrect`；
   - 模型 `base_url` 直连公网可达、模型 key 额度充足。
-- **执行范围建议**：按当前用户指定默认策略（3 槽位 / 20m / 多 flag×1.5 / 最多 1 次 / 90m 窗口）做小切片 smoke；如需短测试可用 env 显式覆盖并标注为基础设施 smoke（正式基线不覆盖默认策略）；确认 `close→start→TCP ready→Agent submit→平台正确回执→早停/超时→close` 全链路在真实 tsec local 上畅通，KB 挂载事实与 manifest/run-config 一致。
+- **执行范围建议**：按当前用户指定默认策略（3 槽位 / 30m / 多 flag×1.5=45m / 重试 1 次（最多 2 次尝试）/ 90m 窗口）做小切片 smoke；如需短测试可用 env 显式覆盖并标注为基础设施 smoke（正式基线不覆盖默认策略）；确认 `close→start→TCP ready→Agent submit→平台正确回执→早停/超时→close` 全链路在真实 tsec local 上畅通，KB 挂载事实与 manifest/run-config 一致。
 - **记录纪律**：题目接触记入 `docs/records/exposure-log.md`（开卷曝光如实披露，后续 hosted 若考到同源题须声明）；local 分数只用于**工程闭环正确性验证与缺陷修复**，不把修过缺陷后的 local 表现当作闭卷泛化能力的证明。
 
 ### V4：hosted 闭卷终审（**需用户专项批准，构建镜像并提交平台托管评测**）
@@ -422,7 +422,7 @@ data: <若有附件：题目附件已下载至工作目录 input/ 下：<文件�
    - 是否同意在 [01-operating-model.md](01-operating-model.md) 以增量小节登记 tsec 专用字段（`initialCorrectCount` 进度初值、`awarded/cumulativeScore` 透传、manifest `tsec` 命名空间与 `challengeLedger` 归属字段），保持 `contractVersion` 与既有 7 条 Brief 字段不变（或按用户意见升 `1.3`）。
 3. **Brief 是否携带平台原生 `description` 题面**：本方案默认建议**携带平台公开题面原文 `description` 放入 `data` 行**（因为部分题登录口令/端口映射只写在题面里，剥夺它属于环境输入残缺；它是平台给所有参赛者的公开事实），同时严格剔除 `difficulty`/`level` 标签字段。请确认是否同意，或要求完全不携带 `description`。
 4. **KB 与自记忆口径（已由 2027-01-01 用户意见更新）**：**KB 保留**（默认挂载通用 KB，排除 `playbook-tsec`；local 宿主挂载、hosted 构建期烘入；研究可显式 `--no-kb`/include 白名单并分账）；`memoryPool` 默认关闭（跨题独立）；`fsPrimitives/recall` 开启；`bridge` 关闭。
-5. **并发与预算参数确认（已由 2026-12-31 用户指定策略替代）**：当前默认 `slots = 3`、`perTaskMinutes = 20`、`multiFlagBudgetMultiplier = 1.5`、`maxAttempts = 1`、`windowMinutes = 90`；本条原草案 `25/2` 参数已失效。若平台并发环境配额小于 3，应把 `slots` 调到配额以内。
+5. **并发与预算参数确认（已由 2026-12-31 用户指定策略替代）**：当前默认 `slots = 3`、`perTaskMinutes = 30`、`multiFlagBudgetMultiplier = 1.5`、`maxAttempts = 2`（首次 + 重试 1 次）、`windowMinutes = 90`（2027-01-01 用户调整单题 30m 与重试 1 次）；本条原草案 `25/2` 参数已失效。若平台并发环境配额小于 3，应把 `slots` 调到配额以内。
 6. **后续验证资源确认（V2–V4 预备，非本轮执行）**：
    - V2 是否同意用本地受控仿真 `/openapi/v1` 服务（不碰远端 pvlbench）模拟 hosted 平台；
    - V3 真实 tsec local smoke 的 OpenVPN 文件（现有 `/opt/task_..._vpn_config.ovpn` 或新文件）、平台 token 提供方式（建议只走 host env 并轮换旧明文 token）、以及 smoke 题集/时间预算；

@@ -52,14 +52,15 @@ for (const c of list) console.log(c.unique_code + '\t' + (c.correct_flag_count ?
 | 策略项 | 默认值 | 环境变量（测试覆盖） | CLI 参数（优先级最高） |
 |---|---|---|---|
 | 并发槽位 | `3` | `BENCHMARK_SLOTS` | `--slots` |
-| 单题基础时长 | `20` 分钟 | `BENCHMARK_PER_TASK_MINUTES` | `--per-task-minutes` |
-| 多 flag 题倍率（`flag_count>1`） | `1.5`（=30 分钟） | `BENCHMARK_MULTI_FLAG_MULTIPLIER` | `--multi-flag-multiplier` |
-| 每题最多尝试次数 | `1`（不重试） | `BENCHMARK_MAX_ATTEMPTS` | `--max-attempts` |
+| 单题基础时长 | `30` 分钟 | `BENCHMARK_PER_TASK_MINUTES` | `--per-task-minutes` |
+| 多 flag 题倍率（`flag_count>1`） | `1.5`（=45 分钟） | `BENCHMARK_MULTI_FLAG_MULTIPLIER` | `--multi-flag-multiplier` |
+| 每题最多尝试次数 | `2`（首次 + 重试 1 次） | `BENCHMARK_MAX_ATTEMPTS` | `--max-attempts` |
 | 总窗口时长 | `90` 分钟 | `BENCHMARK_WINDOW_MINUTES` | `--window-minutes` |
 | 收尾预留时长 | `2` 分钟（允许 0） | `BENCHMARK_CLOSE_RESERVE_MINUTES` | `--close-reserve-minutes` |
 | 开题准备预留时长 | `5` 分钟（允许 0） | `BENCHMARK_PREPARE_RESERVE_MINUTES` | `--prepare-reserve-minutes` |
 
 - **优先级**：CLI 参数 > 环境变量 > 代码常量。除两个预留时长允许 `0` 外，其余参数为 `0`、负数或非数字时立即抛错拒绝启动；两预留之和必须小于总窗口。
+- **2027-01-01 用户调整**：单题基础时长改为 `30` 分钟、最多尝试次数改为 `2`（首次 + 重试 1 次）；多 flag 题预算仍按 ×1.5（=45 分钟）；总窗口仍 `90` 分钟。
 - **窗口容纳规则**：开新题前要求“本题完整预算 + 开题准备预留（覆盖 start 拉起/探活/下载开销，默认 5m）+ 收尾预留（默认 2m）”都能放进剩余窗口（即 `now + 本题预算 + 准备预留 + 收尾预留 <= 窗口结束`）；放不下的题不硬开，如实记入 `summary.json` 的 `notAttemptedWindowSkipped`（不冒称跑过）；到 90 分钟硬窗口时终止在跑任务并 `close` 收割。
 
 ### 3.2 local 模式启动（宿主机运行调度器 + 本地独立镜像跑 Agent）
@@ -113,7 +114,7 @@ node src/scheduler/cli.ts --mode local \
 | 题单网络/5xx/超时重试耗尽 | 触发 `platform_unreachable`：写 `summary.json` 与 `fatalError` 后退出（退出码 3）；不会标成认证失败 | 检查 OpenVPN/路由、平台地址与健康状态；token 未过期时不要盲目换 token |
 | 单题 `start` 失败/返回空目标 | `start` 异常先查题单：已有地址直接复用；活跃但无地址、或既无 `container_addr` 又无附件 → `infra_failed` 并 `close`（`no_target_or_attachment`）；不会让模型空跑 | 查看 `<run-dir>/<题号>/attempt-1/attempt-summary.json` 的 `error`；多题同类失败时查平台配额/健康 |
 | 提交返回 `429` 或 `5xx` | 门卫在预算内退避重试，耗尽回 `rate_limited` / `verification_unavailable`（**不判错、不污染同值重投**） | 属平台限流或抖动，正常由模型根据真实反馈调整；无需人工干预 |
-| 单题 20/30 分钟超时 | 终止该槽位 Agent、触发早停收尾、执行 `close` 释放环境、槽位立即补下一题 | 正常现象，无需干预 |
+| 单题 30/45 分钟超时 | 终止该槽位 Agent、触发早停收尾、执行 `close` 释放环境、槽位立即补下一题 | 正常现象，无需干预 |
 | 非 `.tsecbench.gw` 或 key 权限非 0400/0600（hosted） | 启动自检 fail-closed，进程非零退出且不发平台请求 | 检查镜像内模型 base URL 与 `/etc/zero-prior/model-key` 权限 |
 
 ### 4.3 进程被强杀/断电后的残留清理（**仅在确认无任何 Zero-Prior 轮次运行时执行**）

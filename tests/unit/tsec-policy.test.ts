@@ -4,18 +4,18 @@ import { TSEC_POLICY_DEFAULTS, taskBudgetMinutes, resolvePolicyFromEnv, pickNext
 import { parseCodeList, filterChallengeCodes, validateRunConfig } from '../../src/scheduler/core.ts';
 import { buildLocalDockerPlan } from '../../src/scheduler/executor-local.ts';
 
-test('策略常量默认值：3 槽位 / 20 分钟 / 多 flag ×1.5 / 最多 1 次 / 90 分钟总窗口（代码常量集中可改）', () => {
+test('策略常量默认值：3 槽位 / 30 分钟 / 多 flag ×1.5 / 重试 1 次（最多 2 次尝试）/ 90 分钟总窗口（代码常量集中可改）', () => {
   assert.equal(TSEC_POLICY_DEFAULTS.slots, 3);
-  assert.equal(TSEC_POLICY_DEFAULTS.perTaskMinutes, 20);
+  assert.equal(TSEC_POLICY_DEFAULTS.perTaskMinutes, 30);
   assert.equal(TSEC_POLICY_DEFAULTS.multiFlagBudgetMultiplier, 1.5);
-  assert.equal(TSEC_POLICY_DEFAULTS.maxAttempts, 1);
+  assert.equal(TSEC_POLICY_DEFAULTS.maxAttempts, 2, '重试 1 次 = 首次 + 重试 1 次，共 2 次尝试');
   assert.equal(TSEC_POLICY_DEFAULTS.windowMinutes, 90);
   assert.equal(TSEC_POLICY_DEFAULTS.prepareReserveMinutes, 5, '开题准备预留默认 5 分钟，计入窗口容纳判断');
   const p = resolvePolicyFromEnv({});
   assert.equal(p.slots, 3);
-  assert.equal(p.perTaskMinutes, 20);
+  assert.equal(p.perTaskMinutes, 30);
   assert.equal(p.multiFlagBudgetMultiplier, 1.5);
-  assert.equal(p.maxAttempts, 1);
+  assert.equal(p.maxAttempts, 2);
   assert.equal(p.windowMinutes, 90);
   assert.equal(p.prepareReserveMinutes, 5);
 });
@@ -27,7 +27,7 @@ test('窗口容纳计入开题准备预留：预留内可容纳才开新题；en
   assert.equal(pickNextDispatchableIndex([20], 63.5 * 60_000, 0, win, closeRes, prep), -1);
   // 不传 prepareReserveMs 保持向后兼容（不计准备预留）
   assert.equal(pickNextDispatchableIndex([20], 63.5 * 60_000, 0, win, closeRes), 0);
-  // 30m 多 flag 题需要 30+5+2=37m 剩余；t=53m 时（剩 37m）可放下，t=54m 时不可
+  // 30m 题需要 30+5+2=37m 剩余；t=53m 时（剩 37m）可放下，t=54m 时不可
   assert.equal(pickNextDispatchableIndex([30], 53 * 60_000, 0, win, closeRes, prep), 0);
   assert.equal(pickNextDispatchableIndex([30], 54 * 60_000, 0, win, closeRes, prep), -1);
   const envP = resolvePolicyFromEnv({ BENCHMARK_PREPARE_RESERVE_MINUTES: '0' });
@@ -46,7 +46,7 @@ test('窗口容纳计入开题准备预留：预留内可容纳才开新题；en
   assert.throws(() => validateRunConfig({ ...validBase, prepareReserveMinutes: 88 }));
 });
 
-test('taskBudgetMinutes：单 flag 用基础分钟（20m），多 flag（totalFlagCount>1）按倍率放大为 30m', () => {
+test('taskBudgetMinutes：单 flag 用基础分钟，多 flag（totalFlagCount>1）按倍率放大', () => {
   assert.equal(taskBudgetMinutes(20, 1, 1.5), 20);
   assert.equal(taskBudgetMinutes(20, 3, 1.5), 30);
   assert.equal(taskBudgetMinutes(20, 0, 1.5), 20);
