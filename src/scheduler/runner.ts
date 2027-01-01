@@ -33,7 +33,9 @@ function sanitizeConfigForDisk(config: TsecRunConfig): Record<string, unknown> {
     localImage: config.localImage ?? null,
     rejectDedupe: config.rejectDedupe, submitRetryBudgetMs: config.submitRetryBudgetMs,
     capabilities: { bridge: false, recall: config.capabilities.recall, fsPrimitives: config.capabilities.fsPrimitives },
-    model: config.model, memoryPool: null, kb: kbManifestInfo(config.knowledge),
+    model: config.model, memoryPool: config.retryMemory === true ? 'per-challenge' : null,
+    timeFacts: config.timeFacts === true, retryMemory: config.retryMemory === true,
+    kb: kbManifestInfo(config.knowledge),
     redactedFields: ['platformToken', 'modelApiKey'],
   };
 }

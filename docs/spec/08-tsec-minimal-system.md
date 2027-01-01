@@ -181,7 +181,7 @@
 |---|---|---|
 | `mode` | `'local'` 或 `'hosted'` | local CLI 显式 `--mode local`；hosted 镜像内固定 `'hosted'` |
 | `slots` | `3`（建议可调范围 1–4，视 tsec 平台并发环境配额与本地资源定） | 纯整数常量；**单题单容器/单进程，不内部分叉** |
-| `perTaskMinutes` | `20`（单题基础预算分钟） | 所有题按同一基础预算，不按 `difficulty` 分层 |
+| `perTaskMinutes` | `30`（单题基础预算分钟，2027-01-01 用户调整） | 所有题按同一基础预算，不按 `difficulty` 分层 |
 | `multiFlagBudgetMultiplier` | `1.5`（多 flag 题 = 30×1.5 = 45 分钟） | 按平台客观 `flag_count > 1` 判定；`BENCHMARK_MULTI_FLAG_MULTIPLIER` / CLI 可覆盖 |
 | `maxAttempts` | `2`（每题最多尝试 2 次：首次 + 重试 1 次） | 达到上限未完成则本题收工 |
 | `windowMinutes` | `90` | 读 `BENCHMARK_WINDOW_MINUTES`（若设置），否则默认 90 |
@@ -190,7 +190,9 @@
 | `only` / `exclude` | 空 | 读 `BENCHMARK_ONLY` / `BENCHMARK_EXCLUDE`（逗号分隔），统一过滤纯函数 `filterChallengeCodes`（**`exclude` 优先于 `only`**） |
 | `readyTimeoutSec` | `90` | `start` 后轮询 `container_addr` TCP 可达的最长秒数 |
 | `rejectDedupe` | `true`（显式声明） | 拦截**完全相同的已判错字符串**在同题内无限重投打爆平台（返回 `already_rejected`）；对任何不同字符串零拦截。manifest 与 `run-config.json` 如实记录 |
-| `retryWorkspace` | `'fresh'`（默认） | 重试时全新 `workspace` + 全新会话；若 `attempt >= 2` 复用首轮已下载附件到 `input/`（只复制附件二进制，不复制上一轮笔记/脚本——保持 fresh 语义干净，减少盘根错节的半成品误导） |
+| `retryWorkspace` | `'fresh'`（默认） | 每次 attempt 使用独立的全新 `workspace/<attempt-N>/workspace` 与全新会话；host 预下载附件时按本 attempt 的 `attachments` 重新准备，不复制上一轮笔记/脚本 |
+| `timeFacts`（B2 实验开关） | `false`（默认关闭） | `--time-facts` / `BENCHMARK_TIME_FACTS` 开启；开启时写 `input/runtime-facts.json`（3 个纯数值时间字段）并在 Brief `budget` 行如实声明起止 epoch 毫秒，不写建议；契约 §6.4 第 9 条 |
+| `retryMemory`（B3 实验开关） | `false`（默认关闭） | `--retry-memory` / `BENCHMARK_RETRY_MEMORY` 开启；同题 attempt 共享按题隔离的自写池 `/persist`（host 不预置内容），Brief `data` 行如实声明保留事实；契约 §6.4 第 9 条 |
 
 #### （2）题集选择与波次推进（无难度标签）
 
@@ -263,6 +265,7 @@ data: 平台题面说明：<description 折行单行> 题目附件位于工作�
 - `data: 平台题面说明：<平台返回的 description 经换行/回车折叠为空格后的单行文本>`（若 `description` 非空；它是平台给所有参赛者的公开题面，属于任务输入事实而非我方注入的方法先验；manifest 保留原文哈希）；
 - 附件说明：仅当 host 已实际下载附件到 `workspace/input/` 时追加 `题目附件位于工作目录 input/ 下：<文件名列表>。`（真实 tsec 容器提供附件的路径下此句不出现，附件入口由 `scope` 的授权地址与公开题面提供）；
 - KB 事实说明：已挂载 KB 时追加 `离线参考资料挂载于 /opt/kb。`，未挂载时追加 `未挂载外部离线参考资料。`；只写客观挂载事实，不宣传 KB 内容/用法，也不写 `playbook-tsec`；
+- 可选实验臂事实（默认关闭、仅对应开关开启时出现）：B2 `timeFacts=true` 在 `budget` 行追加起止 epoch 毫秒与 `input/runtime-facts.json` 路径事实；B3 `retryMemory=true` 在 `data` 行追加持久目录跨尝试保留与来源事实；两者均只陈述物理/时间事实，不写任何策略建议，仍保持恰好 8 行并通过 `assertTsecBriefPurity`；
 - 单测固定断言：`buildTsecBrief` 输出**绝不包含** `input.difficulty` 的值、`level` 值、`playbook`、`nmap`、`sqlmap`、`先扫描`、`flag{` 格式外壳提示、 mirrorStrike 熔断词（如“冻结窗”“连错”）等。
 
 ---
@@ -428,7 +431,7 @@ data: 平台题面说明：<description 折行单行> 题目附件位于工作�
 
 1. **B1/B2/B3 实验（用户已决定下一步执行；能力准备与协议预注册在本批完成）**：
    - **B1（KB 消融）**：复用已有 `--no-kb`（local）；`timeFacts`/`retryMemory` 等其它变量保持与对照一致，不混变量。
-   - **B2（客观时钟事实 `timeFacts`）与 B3（同题跨 attempt 自记忆 `retryMemory`）**：实现为**默认关闭、显式开启**的候选实验能力；默认基线 Brief/挂载/行为保持字节级不变（B3 开启时才在 `data` 行追加持久目录客观事实句、B2 开启时才在 `budget` 行追加起止 epoch 毫秒事实句）。
+   - **B2（客观时钟事实 `timeFacts`）与 B3（同题跨 attempt 自记忆 `retryMemory`）**：已按默认关闭、显式开启实现并通过单测与真实 local 容器挂载验证；默认基线 Brief/挂载/行为不变（B3 开启时才在 `data` 行追加持久目录客观事实句、B2 开启时才在 `budget` 行追加起止 epoch 毫秒事实句）。单变量预注册协议与分半冻结工具见 [第二轮预注册协议](../reports/tsec-round2-b1-b2-b3-preregistration.md)。
    - **真实平台非重置账本约束**：tsec 平台 token 的账本跨 `start`/`close`/多轮保留且已完成题会被跳过，因此 B1/B2 对照**不能用同一 token 对同一题先跑 A 臂再跑 B 臂**；必须按预注册协议采用“单 token 预随机分半不相交题组”或“双独立平台 token/实例同题配对”。
    - **真实运行仍需用户提供**：新一轮 VPN 配置/连接方式、平台 token（单 token 分半或两个独立 token，视所选对照方案）、模型与预算上限、候选题号切片（决定分半池或配对池），以及是否允许并发开槽数；在此之前不连真实平台。
 2. **多 flag 与长窗口边界**：默认 `30m × 1.5 = 45m` 且 `maxAttempts=2` 时，两波全预算 + 预留（45+5+45+2=97m）超过 90m 窗口；多 flag 第 2 波仅当首波在约 38 分钟内完成时才可容纳。是否在多 flag 题上调整倍率/窗口/重试策略，待用户根据下一轮目的拍板（代码如实按窗口容纳规则派发并记录未尝试）。

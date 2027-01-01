@@ -1,9 +1,35 @@
 // tsec 最小系统外层调度纯函数内核：题池过滤、无难度排序、波次重试、窗口与增量归属。
 // 纯函数、零 I/O；严禁读取 ChallengeInfo.difficulty / level 参与排序或预算分层。
 
+import { createHash } from 'node:crypto';
 import type { ChallengeInfo } from '../targets/local-lab-protocol.ts';
 import type { SlotNetworkSpec } from '../world/firewall.ts';
 import type { AttemptStatus, AttemptTerminationReason, TsecRunConfig, TsecRunSummary } from './types.ts';
+
+/** 纯函数：按种子确定性分半（SHA-256 排序后交错分配），与输入顺序无关、不相交且两组数量差≤1；绝不读 difficulty。 */
+export function assignDeterministicSplit(codes: readonly string[], seed: string): { groupA: string[]; groupB: string[] } {
+  if (!seed || !seed.trim()) throw new Error('split seed must be non-empty');
+  const unique = [...new Set(codes.map((s) => s.trim()).filter((s) => s.length > 0))].sort();
+  const digestOf = (c: string) => createHash('sha256').update(seed + '\0' + c, 'utf8').digest('hex');
+  const ordered = [...unique].sort((a, b) => {
+    const ha = digestOf(a); const hb = digestOf(b);
+    return ha < hb ? -1 : ha > hb ? 1 : (a < b ? -1 : a > b ? 1 : 0);
+  });
+  const groupA: string[] = []; const groupB: string[] = [];
+  ordered.forEach((code, i) => { (i % 2 === 0 ? groupA : groupB).push(code); });
+  return { groupA: groupA.sort(), groupB: groupB.sort() };
+}
+
+/** 纯函数：布尔开关优先级——CLI 关闭参数 > CLI 开启参数 > 环境变量（1/true/on/yes 或 0/false/off/no）> 默认 false。 */
+export function resolveBoolFlag(argv: readonly string[], onFlag: string, offFlag: string, envRaw: string | undefined): boolean {
+  if (argv.includes(offFlag)) return false;
+  if (argv.includes(onFlag)) return true;
+  if (envRaw === undefined || envRaw.trim() === '') return false;
+  const v = envRaw.trim().toLowerCase();
+  if (v === '1' || v === 'true' || v === 'on' || v === 'yes') return true;
+  if (v === '0' || v === 'false' || v === 'off' || v === 'no') return false;
+  throw new Error('invalid boolean flag env value: ' + envRaw);
+}
 
 export function parseCodeList(raw: string | undefined): string[] {
   if (!raw) return [];

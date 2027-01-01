@@ -86,6 +86,7 @@ node src/scheduler/cli.ts --mode local \
   例如 `BENCHMARK_WINDOW_MINUTES=5 BENCHMARK_PER_TASK_MINUTES=2 BENCHMARK_MAX_ATTEMPTS=1 BENCHMARK_ONLY='<某题>' node src/scheduler/cli.ts --mode local ...`。
 - local 自包含模式下，Agent 容器不挂载宿主代码/运行时、以宿主 uid/gid 运行、网关不改写、平台 token 不进入容器；但**默认只读挂载宿主 KB** 到 `/opt/kb`（排除 `playbook-tsec`）。镜像内的 `/usr/local/bin/nuclei` 适配脚本会在 Agent 未指定 `-t`/`-templates` 时默认使用 `/opt/kb/nuclei-templates` 并加 `-duc`（禁联网更新检查），避免官方 nuclei 默认报 `no templates provided`；Agent 显式指定模板路径时原样执行。用 `--no-kb` 可显式关闭 KB（先验分账/对照）；`--kb-root`、`--kb-include`、`--kb-exclude`（或 `ZP_KB_ROOT`/`ZP_KB_INCLUDE`/`ZP_KB_EXCLUDE`）可调整范围。
 - 运行结束只如实报告过程与平台事实；目标是否达成由人判定。
+- **B1/B2/B3 实验开关（默认全关，详见 [第二轮预注册协议](../reports/tsec-round2-b1-b2-b3-preregistration.md)）**：B1 的零 KB 臂用 `--no-kb`；B2 时钟事实用 `--time-facts`（写 `input/runtime-facts.json` 并在 `budget` 行如实声明起止时间）；B3 同题跨 attempt 自记忆用 `--retry-memory`（同题 `/persist` 保留 Agent 自写文件、按题隔离，需配 `--max-attempts 2` 才有第 2 次尝试）。三个实验必须单变量对照；由于平台账本按 token 保留且不可重置，**禁止在同一 token 下对同一批题先跑 A 臂再跑 B 臂**——单 token 时用 `node scripts/prepare-b-split.ts --codes '<题号>' --seed '<冻结种子>' --experiment B1|B2|B3` 生成不相交分组并先落盘存档，或使用两个互相隔离的平台 token 做配对。
 
 ### 3.3 hosted 模式启动（构建与上传，不在本机跑闭卷）
 

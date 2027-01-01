@@ -165,6 +165,10 @@
    - **首次基线口径（C-2）**：`summary.challenges[code].initialCorrectAtFirstStart` 为第 1 次 attempt 在 `start` 后重查到的真实平台账本 `initialCorrect`；新增可选字段 `initialCorrectAtList` 保留拉题单时刻的快照。`manifest.tsec.gainedCorrect` 仍是**单次 attempt** 增量，`summary.totals.gainedFlagsTotal` 是整轮跨 attempt 净增量；
    - **显式终止原因（C-3）**：`AttemptOutcome`、`attempt-summary.json`、`summary.attempts[]` 与 `run-manifest.json` 根级增可选字段 `terminationReason`，取值 `goal_done | already_satisfied | budget_timeout | agent_finished_unsolved | agent_error | infra_failed`；`status` 枚举不变（`status='completed'` 仍可能对应 `terminationReason='agent_finished_unsolved'`，消费方以 `goalReached`/`terminationReason` 判断达成）；
    - **满账本预跳过（C-4）**：`selectInitialPool` 跳过条件为 `isCompleted || (flagCount > 0 && correctFlagCount >= flagCount)`，预跳过统一计入 `skippedCompleted`，避免满账本但标志滞后的题白开关一次环境。
+9. **可选实验臂客观事实增量（2027-01-01 用户批准 B1/B2/B3 准备，默认关闭，向后兼容）**：
+   - **开关与落盘字段**：`TsecRunConfig` / `run-config.json` / `summary.config` 增可选布尔字段 `timeFacts`（默认 `false`）与 `retryMemory`（默认 `false`）；CLI 参数 `--time-facts`/`--no-time-facts`（env `BENCHMARK_TIME_FACTS`）与 `--retry-memory`/`--no-retry-memory`（env `BENCHMARK_RETRY_MEMORY`），优先级 CLI 关闭参数 > CLI 开启参数 > env > 默认 false；
+   - **B2 时钟事实（仅 `timeFacts=true` 生效）**：host 在 Brief 构造前向本题 `workspace/input/runtime-facts.json` 写入仅含 `startedAtEpochMs`、`deadlineAtEpochMs`、`budgetMinutes` 三个数值字段的文件，Brief `budget` 行在原时间预算事实后追加该起止 epoch 毫秒与文件路径事实（无建议词）；manifest 增 `timeFacts` 记录块；默认 `false` 时不写文件且 Brief `budget` 行与原版完全一致；
+   - **B3 同题自记忆（仅 `retryMemory=true` 生效）**：同题各 attempt 使用本轮 run 目录下 `<runRootDir>/retry-memory-store/self-workspace/<pool>` 的隔离池（复用 self-memory 池锁与哈希谱系，池内只放 Agent 自写字节，锁位于池外 `.locks/`，host 不预置模板）；local 后端将该目录以 `:rw` 挂载到容器 `/persist`，hosted 子进程经 `ZP_PERSIST_DIR` 指向同一目录；Brief `data` 行追加持久目录在本题后续尝试保留与既有内容来源的物理事实句；`ExecutorInput.persistDir` 传递池目录；manifest 增 `memory` 记录块（`enabled/pool/containerMount/scope/initiallyEmpty/preSha256/preFileCount/postSha256/postFileCount`），`run-config` 的 `memoryPool` 记录池名或 `per-challenge`；默认 `false` 时不传 `persistDir`、不挂载 `/persist` 且不写 `retry-memory-store`，`workspace` 与 DSH home 仍每次全新。
 
 ---
 

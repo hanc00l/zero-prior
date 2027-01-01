@@ -9,6 +9,10 @@ import { deriveRunMetrics, sha256Hex } from '../metrics/derive.ts';
 import { checkPromptPurity } from '../contract/purity.ts';
 import { buildTsecBrief, assertTsecBriefPurity, collectBriefForbiddenFieldValues } from './brief.ts';
 import { kbManifestInfo } from './knowledge.ts';
+import { RUNTIME_FACTS_REL_PATH, buildRuntimeFactsPayload, retryMemoryPoolName } from './attempt-facts.ts';
+import { retryMemoryStoreRoot, openRetryMemorySession } from './retry-memory.ts';
+import { PERSIST_CONTAINER_MOUNT } from '../contract/persistence.ts';
+import type { SelfMemorySession } from '../world/self-memory.ts';
 import { computeGainedCorrect, resolveAttachmentDownloadUrl, resolveTerminationReason } from './core.ts';
 import { taskBudgetMinutes, TSEC_POLICY_DEFAULTS } from './policy.ts';
 import type { AttemptOutcome, AttemptStatus, SchedulerDeps, TsecRunConfig } from './types.ts';
@@ -51,7 +55,9 @@ function redactedRunConfig(config: TsecRunConfig, brief: string, slotIndex: numb
     model: { ...config.model, apiKey: undefined, hasApiKey: Boolean(config.modelApiKey) },
     capabilities: { bridge: false, recall: config.capabilities.recall, fsPrimitives: config.capabilities.fsPrimitives },
     delegation: 'off',
-    memoryPool: null,
+    memoryPool: config.retryMemory === true ? retryMemoryPoolName(uniqueCode) : null,
+    timeFacts: config.timeFacts === true,
+    retryMemory: config.retryMemory === true,
     kb: kbManifestInfo(config.knowledge),
     gateway: { rejectDedupe: config.rejectDedupe, submitRetryBudgetMs: config.submitRetryBudgetMs },
     budget: { perTaskMinutes: config.perTaskMinutes, multiFlagBudgetMultiplier: multiplier, budgetMinutes },
@@ -196,12 +202,28 @@ export async function runSingleAttempt(ctx: AttemptContext): Promise<AttemptOutc
   // 5. 构造 Brief 并启动本题专属 SubmitServer（每尝试一个独立实例，跑完即销毁，状态零残留）。
   const multiplier = config.multiFlagBudgetMultiplier ?? TSEC_POLICY_DEFAULTS.multiFlagBudgetMultiplier;
   const budgetMin = taskBudgetMinutes(config.perTaskMinutes, totalFlagCount, multiplier);
+  const budgetMs = Math.round(budgetMin * 60_000);
+  const agentStartMs = Date.now();
+  let tfPayload: ReturnType<typeof buildRuntimeFactsPayload> | undefined;
+  if (config.timeFacts === true) {
+    tfPayload = buildRuntimeFactsPayload(agentStartMs, agentStartMs + budgetMs, budgetMin);
+    const inputDir = path.join(workspaceDir, 'input');
+    await mkdir(inputDir, { recursive: true });
+    await chmod(inputDir, 0o755).catch(() => undefined);
+    await writeFile(path.join(workspaceDir, RUNTIME_FACTS_REL_PATH), JSON.stringify(tfPayload, null, 2) + '\n', { mode: 0o644 });
+  }
+  // B3 池路径与 openSelfMemorySession 的 <root>/self-workspace/<pool> 规则一致；此处只算路径，锁在 executor 前才打开。
+  const poolName = config.retryMemory === true ? retryMemoryPoolName(code) : '';
+  const poolHostDir = poolName ? path.join(retryMemoryStoreRoot(config.runRootDir), 'self-workspace', poolName) : '';
+  const persistContainerPath = poolName ? (config.runMode === 'local' ? PERSIST_CONTAINER_MOUNT : poolHostDir) : '';
   const description = chInfo.description ?? poolItem.description;
   const brief = buildTsecBrief({
     totalFlagCount, initialCorrect, minutes: budgetMin, scopeEndpoints,
     description,
     attachmentNames: downloadedMeta.map((d) => d.name),
     kbMounted: config.knowledge?.enabled === true,
+    ...(tfPayload ? { timeFacts: { startedAtEpochMs: tfPayload.startedAtEpochMs, deadlineAtEpochMs: tfPayload.deadlineAtEpochMs } } : {}),
+    ...(poolName ? { retryMemory: { containerPath: persistContainerPath } } : {}),
   });
   assertTsecBriefPurity(brief, {
     forbiddenFieldValues: collectBriefForbiddenFieldValues({
@@ -231,15 +253,16 @@ export async function runSingleAttempt(ctx: AttemptContext): Promise<AttemptOutc
   const subInfo = await submitServer.start();
   const submitUrl = (config.runMode === 'local' ? 'http://172.32.0.1:' : 'http://127.0.0.1:') + subInfo.port + '/submit';
 
-  const agentStartMs = Date.now();
+  let memorySession: SelfMemorySession | null = null;
   let execError: string | undefined;
   let execTimedOut = false;
   try {
+    if (poolName) memorySession = await openRetryMemorySession(config.runRootDir, code);
     const execRes = await deps.executor({
       runId: config.runId, uniqueCode: code, attempt: attemptNo, slotIndex,
       workspaceDir, dshHome, taskRunDir, brief,
       submitUrl, submitToken: subInfo.token,
-      maxMs: Math.round(budgetMin * 60_000),
+      maxMs: budgetMs,
       modelBaseUrl: config.model.baseUrl, modelApiKey: config.modelApiKey,
       modelProvider: config.model.provider, modelId: config.model.model, modelReasoning: config.model.reasoningEffort,
       capabilities: config.capabilities, runMode: config.runMode,
@@ -247,6 +270,7 @@ export async function runSingleAttempt(ctx: AttemptContext): Promise<AttemptOutc
       slotNetwork: config.runMode === 'local' ? { slotId: 's' + slotIndex, containerIp: '172.32.0.' + (20 + slotIndex), submitPort: subInfo.port } : undefined,
       localImage: config.localImage,
       knowledge: config.knowledge,
+      ...(memorySession ? { persistDir: memorySession.hostDir } : {}),
       dshBin: process.env.ZP_DSH_BIN,
       signal: ctx.signal,
     });
@@ -260,6 +284,7 @@ export async function runSingleAttempt(ctx: AttemptContext): Promise<AttemptOutc
     const lastSummary = submitServer.getLastPlatformSummary();
     if (lastSummary && typeof lastSummary.goalAccepted === 'number') observedCorrect = Math.max(observedCorrect, lastSummary.goalAccepted);
     await submitServer.stop();
+    if (memorySession) { try { await memorySession.finish(); } catch { /* 兜底释放池锁 */ } }
   }
 
   // 6. 收割：读取最终平台账本（只读，5s 上限）并无条件 close。
@@ -306,6 +331,12 @@ export async function runSingleAttempt(ctx: AttemptContext): Promise<AttemptOutc
       promptPurity: purity,
       priorAudit,
       kb: kbManifestInfo(config.knowledge),
+      timeFacts: tfPayload
+        ? { enabled: true, path: RUNTIME_FACTS_REL_PATH, startedAtEpochMs: tfPayload.startedAtEpochMs, deadlineAtEpochMs: tfPayload.deadlineAtEpochMs, budgetMinutes: tfPayload.budgetMinutes }
+        : { enabled: false },
+      memory: memorySession
+        ? { enabled: true, pool: memorySession.pool, containerMount: persistContainerPath, scope: 'per-challenge-retry', initiallyEmpty: memorySession.initiallyEmpty, preSha256: memorySession.pre.sha256, preFileCount: memorySession.pre.fileCount, postSha256: (await memorySession.finish()).post.sha256, postFileCount: (await memorySession.finish()).post.fileCount }
+        : { enabled: false },
       tsec: {
         uniqueCode: code, attempt: attemptNo, slotIndex, runMode: config.runMode,
         totalFlagCount, initialCorrect, finalCorrect, gainedCorrect: computeGainedCorrect(initialCorrect, finalCorrect),

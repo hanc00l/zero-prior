@@ -48,6 +48,10 @@ export interface TsecRunConfig {
   capabilities: TsecCapabilities;
   /** 知识库保留配置：默认挂载（排除 playbook-tsec）；显式 --no-kb 时为 undefined。 */
   knowledge?: TsecKnowledgeConfig;
+  /** B2 客观时钟事实开关（默认 false）：开启时写 input/runtime-facts.json 并在 Brief budget 行声明起止 epoch 毫秒事实。 */
+  timeFacts?: boolean;
+  /** B3 同题跨 attempt 自记忆开关（默认 false）：开启时同题 attempt 间挂载同一自写目录，host 不预置模板，按题隔离。 */
+  retryMemory?: boolean;
   model: TsecModelConfig;
   /** 仅内存持有：模型 API key（绝不写入 run-config.json / manifest / stdout）。 */
   modelApiKey: string;
@@ -82,6 +86,8 @@ export interface ExecutorInput {
   slotNetwork?: SlotNetworkSpec;
   localImage?: string;
   knowledge?: TsecKnowledgeConfig;
+  /** 仅在 retryMemory=true 时传入的宿主机池目录；local 后端挂载到容器 /persist。 */
+  persistDir?: string;
   dshBin?: string;
   signal?: AbortSignal;
 }

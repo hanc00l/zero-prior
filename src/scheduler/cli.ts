@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { LocalLabTarget } from '../targets/local-lab.ts';
 import { rewriteGatewayUrl, assertHostedGatewayUrl } from '../contract/gateway-url.ts';
 import { resolvePolicyFromEnv } from './policy.ts';
-import { schedulerExitCode } from './core.ts';
+import { schedulerExitCode, resolveBoolFlag } from './core.ts';
 import { parseKnowledgeOptions, resolveLocalKnowledge, resolveHostedKnowledge } from './knowledge.ts';
 import { runTsecBenchmark } from './runner.ts';
 import { runLocalExecutor } from './executor-local.ts';
@@ -126,6 +126,8 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
     rejectDedupe: !argv.includes('--no-reject-dedupe'),
     submitRetryBudgetMs: 24_000,
     capabilities: { fsPrimitives: !argv.includes('--no-fs-primitives'), recall: !argv.includes('--no-recall') },
+    timeFacts: resolveBoolFlag(argv, '--time-facts', '--no-time-facts', process.env.BENCHMARK_TIME_FACTS),
+    retryMemory: resolveBoolFlag(argv, '--retry-memory', '--no-retry-memory', process.env.BENCHMARK_RETRY_MEMORY),
     model: {
       provider: process.env.ZP_MODEL_PROVIDER ?? 'deepseek-official',
       model: argValue(argv, '--model-id') ?? process.env.ZP_MODEL_ID ?? 'deepseek-flash',
