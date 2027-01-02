@@ -11,7 +11,7 @@
 | 维度 | 推荐 |
 |---|---|
 | 仓库边界 | 仓库只放代码、文档、测试、配置模板、DSH 资产；**知识库、题目素材、凭据、运行产物、靶场环境均不入库** |
-| 知识库 | 权威位置 `/opt/kb/kb-resource-dist`（与 mirrorStrike 兼容共用）；Zero-Prior 内置默认排除 `playbook-tsec`（配置可追加排除项）；容器内只读挂载到中性路径 `/opt/kb`。当前 CTF/tsec 运行**保留 KB**（用户 2027-01-01 确认；local 宿主挂载、hosted 构建期烘入），研究对照可用 `--no-kb`/白名单显式切换并先验分账 |
+| 知识库 | 权威位置 `/opt/kb/kb-resource-dist`（与 mirrorStrike 兼容共用）；Zero-Prior 内置默认排除 `playbook-tsec`（配置可追加排除项）；容器内只读挂载到中性路径 `/opt/kb`。当前 CTF/tsec 运行**默认取消 KB**（用户 2027-01-02 确认；默认不挂载，显式 `--kb`/`ZP_KB_ENABLED=1` 启用时 local 宿主挂载、hosted 构建期烘入），`--no-kb`/白名单仍可显式切换并先验分账 |
 | 运行架构 | 容器内**单一 TypeScript Supervisor** + **受管 DSH runtime 子进程**（官方 `@deepseek-ai/dsh-sdk-client` stdio JSON-RPC；P2-M1.0 已验证 A 路线）+ 容器外**薄 Truth Oracle**；local 与 hosted 共用同一套 Supervisor 代码；进程内 `runProfile` 仅备选 |
 | 模型连接 | DSH 原生适配器直连模型端点；local 注入限额测试 key 并放行模型端点 `IP:port`，hosted 用纯函数改写网关 URL；**不再自研 LLM 转发代理** |
 | 模块切分 | `src/contract`（薄契约纯函数）/ `supervisor` / `world` / `oracle` / `targets` / `metrics` / `cli` |

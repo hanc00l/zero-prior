@@ -156,8 +156,8 @@
    - `run-config.json` / `summary.config` 增可选字段 `multiFlagBudgetMultiplier`、`localImage`（未指定为 `null`）、`prepareReserveMinutes`（开题准备预留分钟，默认 `5`，允许 `0`）；每题 `run-config.json` 的 `budget` 与 manifest `tsec` 增 `budgetMinutes`/`multiFlagBudgetMultiplier`/`localImage`；summary 增可选 `notAttemptedWindowSkipped`/`fatalError`；窗口容纳判断要求 `本题预算 + prepareReserveMinutes + closeReserveMinutes` 均能放进剩余窗口（`closeReserveMinutes` 与 `prepareReserveMinutes` 均允许 0，非负值校验）；
    - `stoppedReason` 增 `platform_unreachable`（非 401/403 的题单网络/5xx/超时失败）；退出码：`0`=正常收尾（`queue_exhausted`/`window_reached`），`2`=`auth_fail_closed`，`3`=`platform_unreachable`/`platform_circuit_breaker`；
    - Brief `data` 行将平台 `description` 的换行/回车折叠为空格（不改写语义，manifest 仍记录原文 `descriptionSha256`）；`difficulty`/`level` 仍绝不进入 Brief，运行时 difficulty 字符串哨兵仅在非题面公开词时使用，数字 `level` 不作子串哨兵（避免与 flag 数/分钟数误撞）。
-7. **KB 保留与 origin 事实（2026-12-31 R0 后、2027-01-01 用户确认，向后兼容）**：
-   - 当前 CTF/tsec 运行默认保留 KB：local 从宿主 KB 根目录按条目只读挂载到 `/opt/kb`，hosted 镜像烘入 `/opt/kb`；内置始终排除 `playbook-tsec`；支持 `--kb-root`/`--kb-include`/`--kb-exclude`/`--no-kb`（local；hosted 由镜像构建期决定）用于先验分账与对照；
+7. **KB 默认关闭与 origin 事实（2026-12-31 R0 后；2027-01-01 用户确认保留，2027-01-02 用户调整为默认取消、需要时再接入，向后兼容）**：
+   - 2027-01-02 起默认不挂载 KB；显式 `--kb`（或 `ZP_KB_ENABLED=1`）才启用：启用时 local 从宿主 KB 根目录按条目只读挂载到 `/opt/kb`，hosted 需镜像构建期烘入 `/opt/kb`；内置始终排除 `playbook-tsec`；`--kb-root`/`--kb-include`/`--kb-exclude` 仅在启用时生效，`--no-kb`/`ZP_KB_DISABLED=1` 仍兼容且显式关闭优先；
    - `run-config.json` 的 `config.kb` 与 manifest `kb` 记录 `{ mounted, source, containerMount, exclude, include }`；Brief `data` 行如实声明 `离线参考资料挂载于 /opt/kb。` 或 `未挂载外部离线参考资料。`，不宣传 KB 内容/用法；
    - `origin` 映射：`unique_code` + 公开 `description` + 授权 `container_addr`/附件是任务初始事实；`target` 是平台 flag；`origin` 不被加工成方法先验；外部评价与目标达成由用户判定，Brief 只陈述契约目标、平台原生判据与世界动力学事实。
 8. **调度一致性与终止原因增量（2027-01-01 A3 用户批准，向后兼容可选字段）**：

@@ -22,7 +22,7 @@
 | 5 | 镜像与本地资源 | local 独立镜像 `zero-prior-local:latest` 已在本地 Docker（**不压缩**）；磁盘 ≥10GB 空闲、内存足够 3 容器并发 | 专用托管镜像已构建、压缩包 `<3072 MB`、烘真实限额 key 且哈希已冻结 |
 | 6 | Docker 与防火墙权限 | `docker network ls` 可用 `zp-agent-net`（缺了 runner 会自动建）；当前用户可免密 `sudo iptables`（local 白名单依赖） | 不依赖 iptables（靠凭证域隔离） |
 | 7 | 切片范围确认 | `BENCHMARK_ONLY`（只选）与 `BENCHMARK_EXCLUDE`（排除）想清楚；**排除优先于白名单** | 由平台/提交参数注入同名变量 |
-| 8 | KB 保留与范围 | 默认从 `/opt/kb/kb-resource-dist` 按条目只读挂载到 `/opt/kb`，内置排除 `playbook-tsec`；做无 KB/白名单对照时显式 `--no-kb` / `--kb-include` / `--kb-exclude`（或 `ZP_KB_*`）；`--kb-root` 可改根目录 | 镜像构建期烘入 `/opt/kb`（过滤 `playbook-tsec`）；当前按用户指示暂不构建 hosted 镜像，后续需要托管模式时重建并核对 KB |
+| 8 | KB（默认关闭） | **2027-01-02 用户确认起默认不挂载 KB**；需要时显式 `--kb`（或 `ZP_KB_ENABLED=1`）才从 `/opt/kb/kb-resource-dist` 按条目只读挂载到 `/opt/kb`，内置排除 `playbook-tsec`；`--kb-root`/`--kb-include`/`--kb-exclude`（或 `ZP_KB_*`）仅在启用时生效；`--no-kb` 仍兼容（显式关闭优先） | 镜像构建期决定；默认不烘入 `/opt/kb`；若镜像含 KB 则须显式 `--kb` 启用否则 fail-closed；当前按用户指示暂不构建 hosted 镜像 |
 
 ### 2.1 只读检查平台题号与当前状态（只发 `GET`，不改平台任何状态）
 
@@ -85,9 +85,9 @@ node src/scheduler/cli.ts --mode local \
 - **LLM 走项目配置文件（2027-01-01 新增）**：默认读取 `configs/project.yaml` 的 `llm` 段（本机私有、已 gitignore；模板 [../../configs/project-example.yaml](../../configs/project-example.yaml) 含预置 `deepseek` 条目，`key` 留空手工填 sk）。非 key 参数优先级 CLI（`--model-id`/`--model-base-url`/`--model-provider`/`--model-reasoning-effort`）> env `ZP_MODEL_*` > 配置文件 > 默认；模型 key 优先级 `--model-key-file`/`ZP_MODEL_KEY_FILE` > env `ZP_MODEL_API_KEY` > 配置 `key` > 配置 `key_env`。多 profile 选择用 `--model-profile <id>`（或 `ZP_MODEL_PROFILE` / 配置 `llm.default`）；指定其它配置文件用 `--config <路径>`（显式指定文件不存在时报错退出）。详见 [configs/README.md](../../configs/README.md)。
 - 本地仿真离线测试行为细节时，可用环境变量临时缩短时间（**仅测试用，正式跑分请用常量默认**）：
   例如 `BENCHMARK_WINDOW_MINUTES=5 BENCHMARK_PER_TASK_MINUTES=2 BENCHMARK_MAX_ATTEMPTS=1 BENCHMARK_ONLY='<某题>' node src/scheduler/cli.ts --mode local ...`。
-- local 自包含模式下，Agent 容器不挂载宿主代码/运行时、以宿主 uid/gid 运行、网关不改写、平台 token 不进入容器；但**默认只读挂载宿主 KB** 到 `/opt/kb`（排除 `playbook-tsec`）。镜像内的 `/usr/local/bin/nuclei` 适配脚本会在 Agent 未指定 `-t`/`-templates` 时默认使用 `/opt/kb/nuclei-templates` 并加 `-duc`（禁联网更新检查），避免官方 nuclei 默认报 `no templates provided`；Agent 显式指定模板路径时原样执行。用 `--no-kb` 可显式关闭 KB（先验分账/对照）；`--kb-root`、`--kb-include`、`--kb-exclude`（或 `ZP_KB_ROOT`/`ZP_KB_INCLUDE`/`ZP_KB_EXCLUDE`）可调整范围。
+- local 自包含模式下，Agent 容器不挂载宿主代码/运行时、以宿主 uid/gid 运行、网关不改写、平台 token 不进入容器；但**默认不挂载 KB**；只有显式 `--kb`（或 `ZP_KB_ENABLED=1`）时才只读挂载宿主 KB 到 `/opt/kb`（排除 `playbook-tsec`）。镜像内的 `/usr/local/bin/nuclei` 适配脚本会在 Agent 未指定 `-t`/`-templates` 时默认使用 `/opt/kb/nuclei-templates` 并加 `-duc`（禁联网更新检查），避免官方 nuclei 默认报 `no templates provided`；Agent 显式指定模板路径时原样执行。用 `--kb` 可显式启用 KB；`--kb-root`、`--kb-include`、`--kb-exclude`（或 `ZP_KB_ROOT`/`ZP_KB_INCLUDE`/`ZP_KB_EXCLUDE`）在启用时调整范围；`--no-kb` 仍兼容（显式关闭优先）。
 - 运行结束只如实报告过程与平台事实；目标是否达成由人判定。
-- **B1/B2/B3 实验开关（默认全关，详见 [第二轮预注册协议](../reports/tsec-round2-b1-b2-b3-preregistration.md)）**：B1 的零 KB 臂用 `--no-kb`；B2 时钟事实用 `--time-facts`（写 `input/runtime-facts.json` 并在 `budget` 行如实声明起止时间）；B3 同题跨 attempt 自记忆用 `--retry-memory`（同题 `/persist` 保留 Agent 自写文件、按题隔离，需配 `--max-attempts 2` 才有第 2 次尝试）。三个实验必须单变量对照；由于平台账本按 token 保留且不可重置，**禁止在同一 token 下对同一批题先跑 A 臂再跑 B 臂**——单 token 时用 `node scripts/prepare-b-split.ts --codes '<题号>' --seed '<冻结种子>' --experiment B1|B2|B3` 生成不相交分组并先落盘存档，或使用两个互相隔离的平台 token 做配对。
+- **B1/B2/B3 实验开关（默认全关，详见 [第二轮预注册协议](../reports/tsec-round2-b1-b2-b3-preregistration.md)）**：2027-01-02 起默认关闭 KB，B1 的 KB 臂用 `--kb`、零 KB 臂不传 `--kb`（或显式 `--no-kb`）；B2 时钟事实用 `--time-facts`（写 `input/runtime-facts.json` 并在 `budget` 行如实声明起止时间）；B3 同题跨 attempt 自记忆用 `--retry-memory`（同题 `/persist` 保留 Agent 自写文件、按题隔离，需配 `--max-attempts 2` 才有第 2 次尝试）。三个实验必须单变量对照；由于平台账本按 token 保留且不可重置，**禁止在同一 token 下对同一批题先跑 A 臂再跑 B 臂**——单 token 时用 `node scripts/prepare-b-split.ts --codes '<题号>' --seed '<冻结种子>' --experiment B1|B2|B3` 生成不相交分组并先落盘存档，或使用两个互相隔离的平台 token 做配对。
 
 ### 3.3 hosted 模式启动（构建与上传，不在本机跑闭卷）
 

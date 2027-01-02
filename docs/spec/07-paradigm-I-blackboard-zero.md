@@ -3,7 +3,7 @@
 > 状态：**方向蓝图（用户 2026-12-31 明确选定重启研究倾向范式 I）**；本文件为研究设计依据，**不代表授权跑任何新实验**。当前新实验与 P2-M3/P2-M4 对比试验仍处暂缓状态，开跑前须用户就具体批次、题源、轮数、预算与模型另行专项批准。  
 > 依据：用户 2026-12-31 确认——(1) 认同默认 Brief 的“可用提交快速检验候选”已属元认知策略提示而非纯动力学；(2) 认同 Blackboard-Zero / Grounded-Zero 双范式分账；(3) 重启研究倾向 **范式 I（Blackboard-Zero）**。  
 > 配套契约：[01-operating-model.md](01-operating-model.md)（`contractVersion: 1.2`，`paradigm` / `priorLedger` / `contractExemption` 字段与纯动力学 `acceptance` 规范）。**本文不修改宪法 00 文本**（L1 修订须用户单独拍板）。  
-> **2027-01-01 更新**：当前 CTF/tsec 运行按用户意见**保留 KB**（默认挂载通用 KB，排除 `playbook-tsec`；见 [08](08-tsec-minimal-system.md) 与 [方向共识记录](../records/origin-target-and-zero-prior-direction.md)）。本文的“范式 I 零 KB 白名单臂”仍是独立研究设计（需显式 `knowledge.include: []` / `--no-kb` 并如实分账），不改变当前默认，也不代表已批准新实验。
+> **2027-01-02 更新**：用户确认后续**默认取消 KB、需要时再接入**（默认不挂载；显式 `--kb`/`ZP_KB_ENABLED=1` 才启用，启用时排除 `playbook-tsec`；见 [08](08-tsec-minimal-system.md) 与 [方向共识记录](../records/origin-target-and-zero-prior-direction.md)）。本文的“范式 I 零 KB 白名单臂”与当前默认一致，但仍作为独立研究设计记录，不代表已批准新实验；开启 KB 对照时须显式 `--kb` 并如实分账。
 
 ## 1. 定位：范式 I 要回答什么、不回答什么
 

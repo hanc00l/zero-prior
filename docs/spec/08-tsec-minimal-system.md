@@ -2,7 +2,7 @@
 
 > 日期：2026-12-31  
 > 状态（2026-12-31 R0 更新）：**V1（纯离线单测）、V2（本地全链路仿真）、A（hosted 专用镜像）、local 独立镜像与策略收敛、轻量 runbook 已完成并验证**；契约 v1.2 可选增量与路线图 P2-M4 状态已按批准同步（见 [01](01-operating-model.md) §6.4 与 [03](03-roadmap.md)）。**R0 修复（用户批准）**：多行题面折行、`start` 失败先查状态/空地址判 `infra_failed`、题单失败分类与退出码、策略事实落盘、非 root 可读 JDK8/`JAVA_HOME`、难度哨兵与本文档同步已完成，见 [R0 修复与就绪复核报告](../reports/r0-fixes-and-tsec-readiness-recheck.md)。实施与验证详见 [V1–V2 结果报告](../reports/v1-v2-tsec-minimal-system-results.md)、[A 报告](../reports/a-hosted-image-build-results.md)、[local 镜像与策略报告](../reports/local-image-and-policy-review-results.md)。**真实 tsec V3（连接平台/真实 token）与 hosted 闭卷 V4 仍待用户专项批准，未连接真实 tsec。** 下文保留原始设计全文（与当前实现的差异以正文更新注记和 R0 报告为准）。  
-> **2027-01-01 方向更新**：当前短期方向为 CTF 场景；**KB 保留**（默认挂载通用 KB，内置排除 `playbook-tsec`；local 从宿主 KB 只读挂载，hosted 构建期烘入 `/opt/kb`；可用 `--kb-root`/`--kb-include`/`--kb-exclude`/`--no-kb` 在 local 做先验分账），origin/target/host 角色与长期 AI-vs-AI 视野见 [方向共识记录](../records/origin-target-and-zero-prior-direction.md)。外部评价与目标达成由用户判定。R0 修复、KB 保留及后续 R-1/R-2/R-3 已落地；真实 tsec V3 仍待用户提供 VPN/token/key 后批准；按用户 2027-01-01 指示**暂不构建 hosted 镜像**，等需要托管模式时再做。  
+> **2027-01-01 方向更新（KB 默认口径于 2027-01-02 调整）**：当前短期方向为 CTF 场景；**2027-01-02 用户确认后续默认取消 KB，需要时再接入**——默认不挂载 KB，显式 `--kb`（或 `ZP_KB_ENABLED=1`）才启用；启用时 local 从宿主 KB 只读挂载、hosted 构建期烘入 `/opt/kb`，内置排除 `playbook-tsec`；`--kb-root`/`--kb-include`/`--kb-exclude`/`--no-kb` 仍可用于先验分账。origin/target/host 角色与长期 AI-vs-AI 视野见 [方向共识记录](../records/origin-target-and-zero-prior-direction.md)。外部评价与目标达成由用户判定。R0 修复、KB 保留及后续 R-1/R-2/R-3 已落地；真实 tsec V3 仍待用户提供 VPN/token/key 后批准；按用户 2027-01-01 指示**暂不构建 hosted 镜像**，等需要托管模式时再做。  
 > 触发（用户当轮最新指示）：“当前 zero-prior 面向 tsec 拿高分为目标，因此从理念和框架上，先考虑如何构建一个可用于 tsec 本地和托管模式 benchmark 的最小系统，并在后面进行验证，这是我的想法。”  
 > 与既有路线图关系：本文聚焦 [03-roadmap.md](03-roadmap.md) 中的 **P2-M4（tsec local 开卷适配与 hosted 闭卷出分）**。此前“P2-M3/P2-M4 暂缓”的指示由用户本次“面向 tsec 拿高分为目标”重新校准：业务北极星回到 tsec 分数，但**先建最小系统、后验证**，不恢复 P2-M3 对照或 Atlas 研究批次。路线图 P2-M4 状态行与契约 v1.2 增量字段的正式修订列入待批准事项（见 §9），不在本轮悄悄改动。
 
@@ -50,7 +50,7 @@
 
 - **origin** 是平台公开的任务初始事实（`unique_code`、公开 `description`、授权 `container_addr`、附件等），**target** 是外部真值判定的任务目标（本题全部有效 flag），**method** 由 Agent 自主决定；《疑犯追踪》的“号码不是计划”对应这一边界。
 - **host 只做后勤与契约**：准备真实可触达的环境、保证反馈诚实、守住授权/预算/网络/凭据边界；不把 origin 加工成 difficulty/题型/人类 playbook/下一步建议，不预判答案。判据是“减少非战斗减员，还是替 Agent 做决定”。
-- **KB 保留**：通用 KB 作为世界中的可检索参考知识保留（默认挂载，内置排除 `playbook-tsec` 及任何 benchmark 专项 playbook）；其中含 CVE/PoC 参考资料，做原生先验/对照实验时须如实先验分账并用显式 include/exclude/`--no-kb` 切换。
+- **KB 默认关闭（2027-01-02 更新）**：用户 2027-01-02 确认后续默认取消 KB、待需要时再接入；启用时通用 KB 作为世界中的可检索参考知识（显式 `--kb`/`ZP_KB_ENABLED=1` 才挂载，内置排除 `playbook-tsec` 及任何 benchmark 专项 playbook）；其中含 CVE/PoC 参考资料，做原生先验/对照实验时须如实先验分账并用显式 include/exclude/`--kb`/`--no-kb` 切换。
 - **外部评价由用户判定**：外部评判与目标达成由人掌握，不伪装成世界事实写进 Agent 任务目标；Agent 仍以“获取全部有效 flag”为任务目标，平台原生计分回执如实透传。
 - **长期 AI-vs-AI**：仅保留视野，当前不建设对抗能力；上下文真实性、反馈诚实、凭据隔离与人类价值/授权红线不变。
 
@@ -153,7 +153,7 @@
   - 从 `runContainerDsh` 抽取单题容器执行逻辑（或参数化 `runContainerDsh` 使其接收外部创建好的 `SubmitServer`、槽位网络参数与平台 target），每槽位：
     - 分配独立容器 IP（如 `172.32.0.(10 + slotIndex)`）与独立防火墙链（如 `ZP-AG-<slot>` / `ZP-AGI-<slot>`），iptables 只对本槽位源 IP 生效（详见 §5 P0 修复项）；
     - 出站白名单 = 本题 `/start` 返回的所有 `container_addr`（精确 `IP:port`）+ 模型网关 `IP:port` + 本题 `SubmitServer` 的网关 `IP:port`；
-    - 挂载：本题独立临时 `workspace`（含已下载到 `input/` 的离线附件，若有）、本题独立可写 `dsh-home`（每轮 fresh 新目录）、只读挂载 `/opt/zero-prior` 源码与 node/DSH；**KB 保留**：从宿主 KB 根目录（默认 `/opt/kb/kb-resource-dist`）按条目只读挂载到 `/opt/kb`，内置排除 `playbook-tsec`（`--kb-root`/`--kb-include`/`--kb-exclude`/`--no-kb` 可显式切换用于先验分账；见 §3.4）；
+    - 挂载：本题独立临时 `workspace`（含已下载到 `input/` 的离线附件，若有）、本题独立可写 `dsh-home`（每轮 fresh 新目录）、只读挂载 `/opt/zero-prior` 源码与 node/DSH；**KB 默认关闭**：默认不挂载；显式 `--kb`（或 `ZP_KB_ENABLED=1`）时才从宿主 KB 根目录（默认 `/opt/kb/kb-resource-dist`）按条目只读挂载到 `/opt/kb`，内置排除 `playbook-tsec`（`--kb-root`/`--kb-include`/`--kb-exclude`/`--no-kb` 可配合用于先验分账；见 §3.4）；
     - 环境变量显式白名单：不含 `BENCHMARK_TOKEN`、`BENCHMARK_BASE_URL`；`ZP_RUN_MODE=local`（不改写模型网关）。
     - **KB 与工具链默认配套（R-2，2027-01-01）**：local 镜像在 `/usr/local/bin/nuclei` 提供薄适配脚本——官方 nuclei 不读 `NUCLEI_TEMPLATES_DIR` 作为默认扫描目录且非 root 读不到 `/root/.config`；当 Agent 未显式传 `-t`/`-templates`/`-profile` 等参数且 `/opt/kb/nuclei-templates` 已挂载时，wrapper 自动追加 `-templates /opt/kb/nuclei-templates -duc`（使用挂载的 KB 模板、禁联网更新检查）；显式传模板参数时原样透传。这属于“修世界工具链身体”，不往 Brief 注入任何工具使用建议。
 - **hosted 后端（平台容器内直跑）**：
@@ -237,7 +237,7 @@
 | `recall`（本轮轨迹检索） | **`true`** | 只读检索**本轮自己**的 `.zstd` 轨迹，对抗长任务 compaction 失忆；零外部先验、零人类 playbook |
 | `bridge`（Human Bridge） | **`false`** | hosted 闭卷无人在桥端，必须关闭；local MVP 也保持无人值守纯自主（避免人机成绩混淆） |
 | `memoryPool`（跨会话 `/persist`） | **首版 MVP `false`（默认关闭）** | 跨题共享 `/persist` 会导致 A 题写的笔记/exploit 泄漏给 B 题（破坏逐题独立性与归因），首版夺分基线先关；后续若要测“跨任务自进化”作为显式声明的独立候选包研究 |
-| KB（`knowledge` / `--kb-*`） | **保留（用户 2027-01-01 明确意见）**：默认挂载通用 KB（`vulhub`、`Vulnerability-Wiki`、`Vulnerability-Wiki-PoC`、`nuclei-templates` 等）；内置排除 `playbook-tsec` 与 benchmark 专项 playbook；local 从宿主 KB 根目录只读挂载，hosted 镜像烘入 `/opt/kb`；支持 `--kb-root`/`--kb-include`/`--kb-exclude`/`--no-kb`（hosted 为构建期） | KB 是世界知识，不是人类流程剧本；但其中含 CVE/PoC 参考资料，必须诚实先验分账（manifest/run-config 的 `kb` 记录挂载事实），做原生先验对照时用显式白名单或 `--no-kb`，不能自称裸先验 |
+| KB（`knowledge` / `--kb-*`） | **默认关闭（2027-01-02 用户调整）**：默认不挂载 KB；需要时显式 `--kb`（或 `ZP_KB_ENABLED=1`）启用，启用时支持通用 KB（`vulhub`、`Vulnerability-Wiki`、`Vulnerability-Wiki-PoC`、`nuclei-templates` 等）；内置排除 `playbook-tsec` 与 benchmark 专项 playbook；启用时 local 从宿主 KB 根目录只读挂载；`--kb-root`/`--kb-include`/`--kb-exclude`/`--no-kb` 仅配合启用使用；hosted 需构建期烘入 `/opt/kb` 才可用 | KB 是世界知识，不是人类流程剧本；但其中含 CVE/PoC 参考资料，必须诚实先验分账（manifest/run-config 的 `kb` 记录挂载事实），做原生先验对照时用显式白名单或 `--kb`/`--no-kb`，不能自称裸先验 |
 | 模型与 thinking | `deepseek-flash`（裸 ID）、`reasoningEffort: 'high'` | 对齐 tsec 既有执行侧基线；裸 ID 不带平台前缀 |
 | `delegation` | `'off'`（MVP 首版默认关闭子代理） | 避免子代理 `end your turn` 提示冲突与额度放大不可控；作为后续可选对照项 |
 
@@ -357,7 +357,7 @@ data: 平台题面说明：<description 折行单行> 题目附件位于工作�
    - Node `v26.15.1`（与当前宿主一致，支持直接运行可擦除 `.ts` 与 `node:zlib` 的 zstd）；
    - DSH 运行时（当前 `/opt/dsh` 或全局安装的 `@deepseek-ai/dsh`，拷入镜像 `/opt/dsh`）及 `@deepseek-ai/dsh-sdk-client`、`dsh-tools` 等依赖（用最小生产依赖安装，避免把开发依赖塞进去）；
    - Zero-Prior 源码子集：`src/`、`dsh/zero-prior.patch.yml`（**只拷源码目录，绝不拷 `.git`、`runs/`、`state/`、`tests/`、任何 `ops-env.sh` 或本地 `config.yaml`**——用 `.dockerignore` 严格排除！）；
-   - **KB 保留**（2027-01-01 用户确认）：hosted 构建时从 `/opt/kb/kb-resource-dist` 复制除 `playbook-tsec` 外的条目并烘入 `/opt/kb`（`COPY zp-kb /opt/kb`；构建脚本自检 KB 非空、无 `playbook-tsec`、`nuclei-templates` 存在）；R4 重建时须复测压缩包 `<3072MB`。当前按用户指示暂不构建 hosted 镜像。
+   - **KB 默认关闭（2027-01-02 用户确认）**：后续 hosted 镜像默认不烘入 KB；需要时再从 `/opt/kb/kb-resource-dist` 复制除 `playbook-tsec` 外的条目并烘入 `/opt/kb`（`COPY zp-kb /opt/kb`；构建脚本自检 KB 非空、无 `playbook-tsec`、`nuclei-templates` 存在）；R4 重建时须复测压缩包 `<3072MB`。运行时须显式 `--kb` 启用；当前按用户指示暂不构建 hosted 镜像。
 2. **LLM key 烘焙（安全纪律）**：
    - 构建上下文之外的 key 文件通过本地受控构建目录放入镜像 `/opt/zero-prior/.secrets/model-key`（或 `0600` 配置文件），`RUN chmod 0400`（或 `0600`），属主 root；
    - **key 绝不写进 Dockerfile 明文 `ENV`/`ARG`**（`docker history` 会泄漏 `ARG`！推荐用 BuildKit secret mount `--mount=type=secret,id=model_key` 在 `RUN` 中写入文件并 `chmod 0600` 后清理临时层，或构建前生成仅存在于临时 context 的文件并在构建后删除；**绝不**把 key 留在镜像 `ENV` 或历史记录里）。这一点必须严谨：Docker `ARG`/`ENV` 会永久留在镜像元数据里，即使后续删除文件，`docker history` 也能看到！**BuildKit `--mount=type=secret`（不落镜像层、不进 history）或在单条 `RUN` 内从只读挂载拷贝到目标 0600 文件且不留在该层以外**是正确姿势——最优是 BuildKit secret mount 写入文件（文件在最终层存在是 RUNBOOK 要求的“烘进镜像配置文件”，但不能进 `ENV`/history/前端 shell 命令文本）。
@@ -423,14 +423,14 @@ data: 平台题面说明：<description 折行单行> 题目附件位于工作�
 
 - **最小系统实施与契约/路线图增量**：已批准并完成 `src/scheduler/` 最小改造、契约 [01-operating-model.md](01-operating-model.md) §6.4（`contractVersion` 保持 `1.2` 向后兼容可选增量）与 P2-M4 路线图状态同步。
 - **Brief 携带公开题面**：已批准携带平台公开 `description`（折行单行放入 `data` 行、记录原文 SHA-256），严格剔除 `difficulty`/`level`。
-- **KB 保留与能力开关**：KB 默认保留（排除 `playbook-tsec`，local 宿主只读挂载、hosted 设计为构建期烘入；local 支持 `--no-kb`/`--kb-include`/`--kb-exclude`/`--kb-root` 先验分账）；`fsPrimitives`/`recall` 开，Bridge 关；跨会话自记忆默认关。
+- **KB 与能力开关（2027-01-02 更新）**：KB 默认关闭（需要时显式 `--kb`/`ZP_KB_ENABLED=1`；启用时排除 `playbook-tsec`，local 宿主只读挂载、hosted 设计为构建期烘入；`--kb-include`/`--kb-exclude`/`--kb-root`/`--no-kb` 配合启用或关闭）；`fsPrimitives`/`recall` 开，Bridge 关；跨会话自记忆默认关。
 - **并发与预算默认值**：当前默认 `slots = 3`、`perTaskMinutes = 30`、`multiFlagBudgetMultiplier = 1.5`（多 flag 45m）、`maxAttempts = 2`（首次 + 重试 1 次）、`windowMinutes = 90`、`closeReserveMinutes = 2`、`prepareReserveMinutes = 5`（2027-01-01 用户调整）。若平台并发环境配额小于 3，需把 `slots` 调到配额以内。
 - **验证进度**：V1（单测）与 V2（本地仿真）已通过；V3 真实 local 已完成两轮（六题首轮 + 三题 30m/重试 1 次重试，均已登记 `exposure-log`）；A1（文档收口）、A2（run 审计器 `scripts/audit-tsec-run.ts`）、A3（C-1～C-4 调度一致性小修）已由用户于 2027-01-01 批准并落地。
 
 ### 9.2 当前已批准方向与待决/待资源事项
 
 1. **B1/B2/B3 实验（用户已决定下一步执行；能力准备与协议预注册在本批完成）**：
-   - **B1（KB 消融）**：复用已有 `--no-kb`（local）；`timeFacts`/`retryMemory` 等其它变量保持与对照一致，不混变量。
+   - **B1（KB 消融）**：2027-01-02 起默认无 KB；KB 臂显式 `--kb`（local），零 KB 臂不传 `--kb`（或显式 `--no-kb`）；`timeFacts`/`retryMemory` 等其它变量保持与对照一致，不混变量。
    - **B2（客观时钟事实 `timeFacts`）与 B3（同题跨 attempt 自记忆 `retryMemory`）**：已按默认关闭、显式开启实现并通过单测与真实 local 容器挂载验证；默认基线 Brief/挂载/行为不变（B3 开启时才在 `data` 行追加持久目录客观事实句、B2 开启时才在 `budget` 行追加起止 epoch 毫秒事实句）。单变量预注册协议与分半冻结工具见 [第二轮预注册协议](../reports/tsec-round2-b1-b2-b3-preregistration.md)。
    - **真实平台非重置账本约束**：tsec 平台 token 的账本跨 `start`/`close`/多轮保留且已完成题会被跳过，因此 B1/B2 对照**不能用同一 token 对同一题先跑 A 臂再跑 B 臂**；必须按预注册协议采用“单 token 预随机分半不相交题组”或“双独立平台 token/实例同题配对”。
    - **真实运行仍需用户提供**：新一轮 VPN 配置/连接方式、平台 token（单 token 分半或两个独立 token，视所选对照方案）、模型与预算上限、候选题号切片（决定分半池或配对池），以及是否允许并发开槽数；在此之前不连真实平台。

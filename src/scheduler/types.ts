@@ -46,7 +46,7 @@ export interface TsecRunConfig {
   rejectDedupe: boolean;
   submitRetryBudgetMs: number;
   capabilities: TsecCapabilities;
-  /** 知识库保留配置：默认挂载（排除 playbook-tsec）；显式 --no-kb 时为 undefined。 */
+  /** 知识库配置：2027-01-02 起默认关闭；显式 --kb / ZP_KB_ENABLED=1 时启用（排除 playbook-tsec）；未启用为 undefined。 */
   knowledge?: TsecKnowledgeConfig;
   /** B2 客观时钟事实开关（默认 false）：开启时写 input/runtime-facts.json 并在 Brief budget 行声明起止 epoch 毫秒事实。 */
   timeFacts?: boolean;
