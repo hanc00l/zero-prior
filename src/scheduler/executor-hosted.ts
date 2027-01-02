@@ -39,6 +39,7 @@ export function buildHostedChildEnv(input: ExecutorInput): Record<string, string
   env.DSH_PERMISSION_MODE = 'danger-full-access';
   if (input.capabilities.fsPrimitives) env.ZP_FS_PRIMITIVES = 'on';
   if (input.capabilities.recall) env.ZP_RECALL = 'on';
+  if (input.persistDir) env.ZP_PERSIST_DIR = input.persistDir;
   return env;
 }
 

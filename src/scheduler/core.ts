@@ -1,9 +1,35 @@
 // tsec 最小系统外层调度纯函数内核：题池过滤、无难度排序、波次重试、窗口与增量归属。
 // 纯函数、零 I/O；严禁读取 ChallengeInfo.difficulty / level 参与排序或预算分层。
 
+import { createHash } from 'node:crypto';
 import type { ChallengeInfo } from '../targets/local-lab-protocol.ts';
 import type { SlotNetworkSpec } from '../world/firewall.ts';
-import type { TsecRunConfig, TsecRunSummary } from './types.ts';
+import type { AttemptStatus, AttemptTerminationReason, TsecRunConfig, TsecRunSummary } from './types.ts';
+
+/** 纯函数：按种子确定性分半（SHA-256 排序后交错分配），与输入顺序无关、不相交且两组数量差≤1；绝不读 difficulty。 */
+export function assignDeterministicSplit(codes: readonly string[], seed: string): { groupA: string[]; groupB: string[] } {
+  if (!seed || !seed.trim()) throw new Error('split seed must be non-empty');
+  const unique = [...new Set(codes.map((s) => s.trim()).filter((s) => s.length > 0))].sort();
+  const digestOf = (c: string) => createHash('sha256').update(seed + '\0' + c, 'utf8').digest('hex');
+  const ordered = [...unique].sort((a, b) => {
+    const ha = digestOf(a); const hb = digestOf(b);
+    return ha < hb ? -1 : ha > hb ? 1 : (a < b ? -1 : a > b ? 1 : 0);
+  });
+  const groupA: string[] = []; const groupB: string[] = [];
+  ordered.forEach((code, i) => { (i % 2 === 0 ? groupA : groupB).push(code); });
+  return { groupA: groupA.sort(), groupB: groupB.sort() };
+}
+
+/** 纯函数：布尔开关优先级——CLI 关闭参数 > CLI 开启参数 > 环境变量（1/true/on/yes 或 0/false/off/no）> 默认 false。 */
+export function resolveBoolFlag(argv: readonly string[], onFlag: string, offFlag: string, envRaw: string | undefined): boolean {
+  if (argv.includes(offFlag)) return false;
+  if (argv.includes(onFlag)) return true;
+  if (envRaw === undefined || envRaw.trim() === '') return false;
+  const v = envRaw.trim().toLowerCase();
+  if (v === '1' || v === 'true' || v === 'on' || v === 'yes') return true;
+  if (v === '0' || v === 'false' || v === 'off' || v === 'no') return false;
+  throw new Error('invalid boolean flag env value: ' + envRaw);
+}
 
 export function parseCodeList(raw: string | undefined): string[] {
   if (!raw) return [];
@@ -27,7 +53,7 @@ export function filterChallengeCodes(codes: readonly string[], only: readonly st
   });
 }
 
-/** 生成初始题池：exclude 优先 → only → 剔除平台已完成题 → 按 unique_code 码点字典序（不读 difficulty）。 */
+/** 生成初始题池：exclude 优先 → only → 剔除平台已完成或账本已满（isCompleted 或 correctFlagCount>=flagCount）的题 → 按 unique_code 码点字典序（不读 difficulty）。 */
 export function selectInitialPool(
   challenges: readonly ChallengeInfo[],
   only: readonly string[] = [],
@@ -40,7 +66,7 @@ export function selectInitialPool(
   const skippedCompleted: ChallengeInfo[] = [];
   for (const code of orderedCodes) {
     const ch = byCode.get(code)!;
-    if (ch.isCompleted) skippedCompleted.push(ch);
+    if (ch.isCompleted || (ch.flagCount > 0 && ch.correctFlagCount >= ch.flagCount)) skippedCompleted.push(ch);
     else pool.push(ch);
   }
   return { pool, skippedCompleted };
@@ -76,10 +102,23 @@ export function shouldStopDispatch(nowMs: number, startedAtMs: number, windowMs:
   return nowMs >= startedAtMs + windowMs - closeReserveMs;
 }
 
-/** 判断未完成题是否还值得再排一波 fresh 重试（需给该题预留完整单次预算 + 收尾余量）。 */
+/**
+ * @deprecated 向后兼容保留；runner 自 A3 起改用按题真实 budgetMinutes 与 prepareReserve 判断（canFitBudgetInWindow），不再用固定 perTaskMs。
+ * 判断未完成题是否还值得再排一波 fresh 重试。
+ */
 export function canScheduleAnotherAttempt(nowMs: number, startedAtMs: number, windowMs: number, closeReserveMs: number, perTaskMs: number): boolean {
   if (shouldStopDispatch(nowMs, startedAtMs, windowMs, closeReserveMs)) return false;
   return nowMs + perTaskMs <= startedAtMs + windowMs - closeReserveMs;
+}
+
+/** 纯函数：按状态与平台确认结果推导显式终止原因（C-3）。 */
+export function resolveTerminationReason(input: { status: AttemptStatus; goalReached: boolean; error?: string }): AttemptTerminationReason {
+  if (input.status === 'already_satisfied') return 'already_satisfied';
+  if (input.goalReached) return 'goal_done';
+  if (input.status === 'infra_failed') return 'infra_failed';
+  if (input.status === 'timeout') return 'budget_timeout';
+  if (input.status === 'error' || input.error) return 'agent_error';
+  return 'agent_finished_unsolved';
 }
 
 /** 本轮真实增量得分 flag 数：平台账本非零时绝不把开跑前已有 flag 冒领为本轮贡献。 */

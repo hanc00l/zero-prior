@@ -4,8 +4,8 @@
 import path from 'node:path';
 import { appendFile, mkdir, writeFile } from 'node:fs/promises';
 import type { ChallengeInfo } from '../targets/local-lab-protocol.ts';
-import { selectInitialPool, validateRunConfig, shouldStopDispatch, canScheduleAnotherAttempt } from './core.ts';
-import { taskBudgetMinutes, pickNextDispatchableIndex, TSEC_POLICY_DEFAULTS } from './policy.ts';
+import { selectInitialPool, validateRunConfig, shouldStopDispatch } from './core.ts';
+import { taskBudgetMinutes, pickNextDispatchableIndex, canFitBudgetInWindow, TSEC_POLICY_DEFAULTS } from './policy.ts';
 import { kbManifestInfo } from './knowledge.ts';
 import { runSingleAttempt } from './attempt.ts';
 import type { AttemptOutcome, SchedulerDeps, TsecRunSummary, TsecRunConfig } from './types.ts';
@@ -14,6 +14,7 @@ export const AUTH_FAIL_CLOSED_THRESHOLD = 5;
 
 interface LedgerTrack {
   attemptsUsed: number;
+  initialCorrectAtList: number;
   initialCorrectAtFirstStart: number;
   finalCorrect: number;
   totalFlagCount: number;
@@ -32,7 +33,9 @@ function sanitizeConfigForDisk(config: TsecRunConfig): Record<string, unknown> {
     localImage: config.localImage ?? null,
     rejectDedupe: config.rejectDedupe, submitRetryBudgetMs: config.submitRetryBudgetMs,
     capabilities: { bridge: false, recall: config.capabilities.recall, fsPrimitives: config.capabilities.fsPrimitives },
-    model: config.model, memoryPool: null, kb: kbManifestInfo(config.knowledge),
+    model: config.model, memoryPool: config.retryMemory === true ? 'per-challenge' : null,
+    timeFacts: config.timeFacts === true, retryMemory: config.retryMemory === true,
+    kb: kbManifestInfo(config.knowledge),
     redactedFields: ['platformToken', 'modelApiKey'],
   };
 }
@@ -47,7 +50,6 @@ export async function runTsecBenchmark(config: TsecRunConfig, deps: SchedulerDep
   const windowMs = config.windowMinutes * 60_000;
   const reserveMs = config.closeReserveMinutes * 60_000;
   const prepareReserveMs = (config.prepareReserveMinutes ?? TSEC_POLICY_DEFAULTS.prepareReserveMinutes) * 60_000;
-  const perTaskMs = config.perTaskMinutes * 60_000;
   const eventsFile = path.join(config.runRootDir, 'scheduler-events.jsonl');
   const logEvent = async (type: string, detail: Record<string, unknown>) => {
     await appendFile(eventsFile, JSON.stringify({ at: new Date(now()).toISOString(), type, ...detail }) + '\n');
@@ -91,7 +93,7 @@ export async function runTsecBenchmark(config: TsecRunConfig, deps: SchedulerDep
   const tracks = new Map<string, LedgerTrack>();
   for (const ch of pool) {
     tracks.set(ch.uniqueCode, {
-      attemptsUsed: 0, initialCorrectAtFirstStart: ch.correctFlagCount,
+      attemptsUsed: 0, initialCorrectAtList: ch.correctFlagCount, initialCorrectAtFirstStart: ch.correctFlagCount,
       finalCorrect: ch.correctFlagCount, totalFlagCount: ch.flagCount || 1, solvedByThisRun: false,
     });
   }
@@ -104,6 +106,7 @@ export async function runTsecBenchmark(config: TsecRunConfig, deps: SchedulerDep
   let wave = 1;
   const active = new Map<number, Promise<void>>();
   const attempts: AttemptOutcome[] = [];
+  const windowSkippedRetryCodes = new Set<string>();
   let stoppedReason: TsecRunSummary['stoppedReason'] = 'queue_exhausted';
 
   const runOne = async (slotIndex: number, poolItem: ChallengeInfo, attemptNo: number): Promise<void> => {
@@ -120,7 +123,7 @@ export async function runTsecBenchmark(config: TsecRunConfig, deps: SchedulerDep
       let closeOk = false;
       try { await deps.createPlatformClient(poolItem.uniqueCode).close(poolItem.uniqueCode); closeOk = true; } catch { closeOk = false; }
       outcome = {
-        uniqueCode: poolItem.uniqueCode, attempt: attemptNo, slotIndex, status: 'error', goalReached: false,
+        uniqueCode: poolItem.uniqueCode, attempt: attemptNo, slotIndex, status: 'error', terminationReason: 'agent_error', goalReached: false,
         totalFlagCount: track.totalFlagCount, initialCorrect: track.initialCorrectAtFirstStart, finalCorrect: track.finalCorrect,
         gainedCorrect: 0, durationMs: 0, closeOk, leakedEnv: !closeOk,
         metricsValid: null, modelRequestsAfterGoalDone: null, promptPurityClean: null,
@@ -131,6 +134,7 @@ export async function runTsecBenchmark(config: TsecRunConfig, deps: SchedulerDep
       try { await deps.createPlatformClient(poolItem.uniqueCode).close(poolItem.uniqueCode); } catch { /* 已尽力 */ }
     }
     attempts.push(outcome);
+    if (attemptNo === 1) track.initialCorrectAtFirstStart = outcome.initialCorrect;
     track.finalCorrect = Math.max(track.finalCorrect, outcome.finalCorrect);
     track.totalFlagCount = outcome.totalFlagCount;
     if (outcome.goalReached) track.solvedByThisRun = true;
@@ -162,18 +166,23 @@ export async function runTsecBenchmark(config: TsecRunConfig, deps: SchedulerDep
           stoppedReason = 'window_reached';
           break;
         }
-        // 一波全部跑完：严格波次边界决定是否生成下一波 fresh 重试。
-        if (wave < config.maxAttempts && canScheduleAnotherAttempt(now(), startedMs, windowMs, reserveMs, perTaskMs)) {
+        // 一波全部跑完：波次生成与实际派发使用完全相同的容纳谓词（每题 budgetMin + prepareReserve + closeReserve），杜绝假波次。
+        if (wave < config.maxAttempts) {
           const retryItems = pool.filter((ch) => {
             const tr = tracks.get(ch.uniqueCode)!;
             return !tr.solvedByThisRun && tr.finalCorrect < tr.totalFlagCount && tr.attemptsUsed < config.maxAttempts;
           });
-          if (retryItems.length > 0) {
+          const retryQueue = retryItems.map((poolItem) => withBudget(poolItem, tracks.get(poolItem.uniqueCode)!.attemptsUsed + 1));
+          const fitNow = retryQueue.filter((t) => canFitBudgetInWindow(t.budgetMin, now(), startedMs, windowMs, reserveMs, prepareReserveMs));
+          const fitSet = new Set(fitNow.map((t) => t.poolItem.uniqueCode));
+          for (const t of retryQueue) if (!fitSet.has(t.poolItem.uniqueCode)) windowSkippedRetryCodes.add(t.poolItem.uniqueCode);
+          if (fitNow.length > 0) {
             wave += 1;
-            queue = retryItems.map((poolItem) => withBudget(poolItem, tracks.get(poolItem.uniqueCode)!.attemptsUsed + 1));
+            queue = fitNow;
             await logEvent('wave_enqueue', { wave, count: queue.length });
             continue;
           }
+          if (retryItems.length > 0) { stoppedReason = 'window_reached'; break; }
         }
         stoppedReason = shouldStopDispatch(now(), startedMs, windowMs, reserveMs) ? 'window_reached' : 'queue_exhausted';
         break;
@@ -187,12 +196,13 @@ export async function runTsecBenchmark(config: TsecRunConfig, deps: SchedulerDep
   const challengesOut: TsecRunSummary['challenges'] = {};
   for (const [code, tr] of tracks) {
     challengesOut[code] = {
-      initialCorrectAtFirstStart: tr.initialCorrectAtFirstStart, finalCorrect: tr.finalCorrect,
+      initialCorrectAtFirstStart: tr.initialCorrectAtFirstStart, initialCorrectAtList: tr.initialCorrectAtList, finalCorrect: tr.finalCorrect,
       totalFlagCount: tr.totalFlagCount, attemptsUsed: tr.attemptsUsed, solvedByThisRun: tr.solvedByThisRun,
     };
   }
   const summary = buildSummary(config, startedMs, now(), stoppedReason, pool, skippedCompleted, challengesOut, undefined, attempts);
   summary.notAttemptedWindowSkipped = Object.entries(challengesOut).filter(([, v]) => v.attemptsUsed === 0).map(([code]) => code);
+  summary.windowSkippedRetryCodes = [...windowSkippedRetryCodes].sort();
   await writeFile(path.join(config.runRootDir, 'summary.json'), JSON.stringify(summary, null, 2) + '\n', { mode: 0o600 });
   return summary;
 }

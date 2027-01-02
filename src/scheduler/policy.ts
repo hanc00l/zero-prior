@@ -101,3 +101,15 @@ export function pickNextDispatchableIndex(
   return -1;
 }
 
+/** 与 pickNextDispatchableIndex 完全同一规则的纯函数判断：本题预算当前时刻能否完整容纳进剩余窗口（含准备预留与收尾预留）。 */
+export function canFitBudgetInWindow(
+  budgetMinutes: number,
+  nowMs: number,
+  startedAtMs: number,
+  windowMs: number,
+  closeReserveMs: number,
+  prepareReserveMs = 0,
+): boolean {
+  return pickNextDispatchableIndex([budgetMinutes], nowMs, startedAtMs, windowMs, closeReserveMs, prepareReserveMs) === 0;
+}
+

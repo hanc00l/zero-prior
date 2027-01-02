@@ -46,8 +46,12 @@ export interface TsecRunConfig {
   rejectDedupe: boolean;
   submitRetryBudgetMs: number;
   capabilities: TsecCapabilities;
-  /** 知识库保留配置：默认挂载（排除 playbook-tsec）；显式 --no-kb 时为 undefined。 */
+  /** 知识库配置：2027-01-02 起默认关闭；显式 --kb / ZP_KB_ENABLED=1 时启用（排除 playbook-tsec）；未启用为 undefined。 */
   knowledge?: TsecKnowledgeConfig;
+  /** B2 客观时钟事实开关（默认 false）：开启时写 input/runtime-facts.json 并在 Brief budget 行声明起止 epoch 毫秒事实。 */
+  timeFacts?: boolean;
+  /** B3 同题跨 attempt 自记忆开关（默认 false）：开启时同题 attempt 间挂载同一自写目录，host 不预置模板，按题隔离。 */
+  retryMemory?: boolean;
   model: TsecModelConfig;
   /** 仅内存持有：模型 API key（绝不写入 run-config.json / manifest / stdout）。 */
   modelApiKey: string;
@@ -82,6 +86,8 @@ export interface ExecutorInput {
   slotNetwork?: SlotNetworkSpec;
   localImage?: string;
   knowledge?: TsecKnowledgeConfig;
+  /** 仅在 retryMemory=true 时传入的宿主机池目录；local 后端挂载到容器 /persist。 */
+  persistDir?: string;
   dshBin?: string;
   signal?: AbortSignal;
 }
@@ -120,11 +126,21 @@ export interface SchedulerDeps {
 
 export type AttemptStatus = 'completed' | 'timeout' | 'infra_failed' | 'already_satisfied' | 'error';
 
+/** 显式终止原因（C-3 增量，向后兼容可选）：消除 status=completed 但 goalReached=false 的歧义。 */
+export type AttemptTerminationReason =
+  | 'goal_done'
+  | 'already_satisfied'
+  | 'budget_timeout'
+  | 'agent_finished_unsolved'
+  | 'agent_error'
+  | 'infra_failed';
+
 export interface AttemptOutcome {
   uniqueCode: string;
   attempt: number;
   slotIndex: number;
   status: AttemptStatus;
+  terminationReason?: AttemptTerminationReason;
   goalReached: boolean;
   totalFlagCount: number;
   initialCorrect: number;
@@ -162,6 +178,8 @@ export interface TsecRunSummary {
   skippedCompleted: string[];
   challenges: Record<string, {
     initialCorrectAtFirstStart: number;
+    /** 拉题单时刻平台账本快照（C-2 增量可选字段）。 */
+    initialCorrectAtList?: number;
     finalCorrect: number;
     totalFlagCount: number;
     attemptsUsed: number;
@@ -170,4 +188,6 @@ export interface TsecRunSummary {
   attempts: AttemptOutcome[];
   /** 因剩余窗口不足以容纳本题完整预算而未尝试的题号（诚实记录不冒称已跑）。 */
   notAttemptedWindowSkipped?: string[];
+  /** 有重试资格但因剩余窗口放不下完整预算而未进入新波次的题号（C-1 增量可选字段）。 */
+  windowSkippedRetryCodes?: string[];
 }

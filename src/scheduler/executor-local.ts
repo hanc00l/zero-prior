@@ -93,6 +93,7 @@ export function buildLocalDockerPlan(input: ExecutorInput, containerName: string
     '--network', NET_NAME, '--ip', spec.containerIp,
     ...addHostArgs,
     ...mountArgs,
+    ...(input.persistDir ? ['-v', input.persistDir + ':/persist:rw'] : []),
     ...kbMountArgs,
     '-w', '/workspace',
     ...containerEnvPairs(input),

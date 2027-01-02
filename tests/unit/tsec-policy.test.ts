@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { TSEC_POLICY_DEFAULTS, taskBudgetMinutes, resolvePolicyFromEnv, pickNextDispatchableIndex } from '../../src/scheduler/policy.ts';
+import { TSEC_POLICY_DEFAULTS, taskBudgetMinutes, resolvePolicyFromEnv, pickNextDispatchableIndex, canFitBudgetInWindow } from '../../src/scheduler/policy.ts';
 import { parseCodeList, filterChallengeCodes, validateRunConfig } from '../../src/scheduler/core.ts';
 import { buildLocalDockerPlan } from '../../src/scheduler/executor-local.ts';
 
@@ -18,6 +18,14 @@ test('策略常量默认值：3 槽位 / 30 分钟 / 多 flag ×1.5 / 重试 1 �
   assert.equal(p.maxAttempts, 2);
   assert.equal(p.windowMinutes, 90);
   assert.equal(p.prepareReserveMinutes, 5);
+});
+
+test('canFitBudgetInWindow 与实际派发同一容纳谓词：30m 与多 flag 45m 边界一致', () => {
+  const win = 90 * 60_000, closeRes = 2 * 60_000, prep = 5 * 60_000;
+  assert.equal(canFitBudgetInWindow(30, 53 * 60_000, 0, win, closeRes, prep), true);
+  assert.equal(canFitBudgetInWindow(30, 53.5 * 60_000, 0, win, closeRes, prep), false);
+  assert.equal(canFitBudgetInWindow(45, 38 * 60_000, 0, win, closeRes, prep), true);
+  assert.equal(canFitBudgetInWindow(45, 38.5 * 60_000, 0, win, closeRes, prep), false);
 });
 
 test('窗口容纳计入开题准备预留：预留内可容纳才开新题；env/CLI 可设 prepareReserveMinutes=0 关闭', () => {

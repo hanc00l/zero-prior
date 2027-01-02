@@ -285,6 +285,144 @@ test('runner 窗口容纳计入开题准备预留：预算+准备预留+收尾�
   } finally { await tcp.close(); await rm(dir, { recursive: true, force: true }); }
 });
 
+
+test('C-1 波次生成与实际派发同一窗口容纳口径：放不下重试时不写空 wave_enqueue 且记 windowSkippedRetryCodes', async () => {
+  const readEvents = async (dir: string) => (await readFile(path.join(dir, 'scheduler-events.jsonl'), 'utf8')).split('\n').filter(Boolean).map((l) => JSON.parse(l) as { type: string; wave?: number; uniqueCode?: string });
+  // 边界负例：第 1 波在 t=55m 结束，剩余窗口放不下 30m+5m 准备+2m 收尾（55+5+30=90>88）
+  const dirNo = await mkdtemp(path.join(os.tmpdir(), 'zp-c1-no-'));
+  const tcpNo = await startLoopbackTcp();
+  try {
+    const sim = makeSimPlatform([{ code: 'c-1' }], tcpNo.addr);
+    let clock = 1_000_000; const t0 = clock;
+    const summary = await runTsecBenchmark(baseConfig(dirNo, {
+      slots: 1, perTaskMinutes: 30, maxAttempts: 2, windowMinutes: 90, closeReserveMinutes: 2, prepareReserveMinutes: 5, only: ['c-1'],
+    }), {
+      listClient: sim.listClient, createPlatformClient: sim.createPlatformClient,
+      now: () => clock, sleep: async (ms: number) => { clock += ms; await new Promise((r) => setTimeout(r, 0)); },
+      executor: async () => { clock = t0 + 55 * 60_000; return { exitCode: 0, timedOut: false, durationMs: 55 * 60_000 }; },
+    });
+    const ev = await readEvents(dirNo);
+    assert.equal(ev.filter((e) => e.type === 'wave_enqueue').length, 0, '第 2 波放不下时绝不得写 wave_enqueue 假事件');
+    assert.equal(summary.totals.attemptsTotal, 1);
+    assert.equal(summary.challenges['c-1'].attemptsUsed, 1);
+    assert.equal(summary.stoppedReason, 'window_reached', '有未完成重试但因窗口放不下未跑时如实记 window_reached');
+    assert.deepEqual(summary.windowSkippedRetryCodes, ['c-1']);
+  } finally { await tcpNo.close(); await rm(dirNo, { recursive: true, force: true }); }
+
+  // 边界正例（含收尾轮询余量）：第 1 波在 t=52m 结束放得下（52+5+30=87<=88；精确 53m 边界由纯函数单测锁定）→ 第 2 波正常入队并派发
+  const dirOk = await mkdtemp(path.join(os.tmpdir(), 'zp-c1-ok-'));
+  const tcpOk = await startLoopbackTcp();
+  try {
+    const sim = makeSimPlatform([{ code: 'c-2' }], tcpOk.addr);
+    let clock = 2_000_000; const t0 = clock;
+    const summary = await runTsecBenchmark(baseConfig(dirOk, {
+      slots: 1, perTaskMinutes: 30, maxAttempts: 2, windowMinutes: 90, closeReserveMinutes: 2, prepareReserveMinutes: 5, only: ['c-2'],
+    }), {
+      listClient: sim.listClient, createPlatformClient: sim.createPlatformClient,
+      now: () => clock, sleep: async (ms: number) => { clock += ms; await new Promise((r) => setTimeout(r, 0)); },
+      executor: async (input) => {
+        if (input.attempt === 1) { clock = t0 + 52 * 60_000; return { exitCode: 0, timedOut: false, durationMs: 52 * 60_000 }; }
+        clock += 60_000;
+        await postSubmit(input.submitUrl, input.submitToken, 'F_c-2_1');
+        return { exitCode: 0, timedOut: false, durationMs: 60_000 };
+      },
+    });
+    const ev = await readEvents(dirOk);
+    assert.equal(ev.filter((e) => e.type === 'wave_enqueue').length, 1, '52m 能容纳时必须正常生成第 2 波');
+    assert.equal(summary.totals.attemptsTotal, 2);
+    assert.equal(summary.challenges['c-2'].solvedByThisRun, true);
+    assert.deepEqual(summary.windowSkippedRetryCodes ?? [], []);
+  } finally { await tcpOk.close(); await rm(dirOk, { recursive: true, force: true }); }
+
+  // 多 flag 45m 波次边界：45m 预算在第 1 波 t=38m 结束可容纳（38+5+45=88），t=39m 不可
+  const dirMf = await mkdtemp(path.join(os.tmpdir(), 'zp-c1-mf-'));
+  const tcpMf = await startLoopbackTcp();
+  try {
+    const sim = makeSimPlatform([{ code: 'mf-1', flags: ['F_mf_1', 'F_mf_2'] }], tcpMf.addr);
+    let clock = 3_000_000; const t0 = clock;
+    const summary = await runTsecBenchmark(baseConfig(dirMf, {
+      slots: 1, perTaskMinutes: 30, multiFlagBudgetMultiplier: 1.5, maxAttempts: 2,
+      windowMinutes: 90, closeReserveMinutes: 2, prepareReserveMinutes: 5, only: ['mf-1'],
+    }), {
+      listClient: sim.listClient, createPlatformClient: sim.createPlatformClient,
+      now: () => clock, sleep: async (ms: number) => { clock += ms; await new Promise((r) => setTimeout(r, 0)); },
+      executor: async () => { clock = t0 + 39 * 60_000; return { exitCode: 0, timedOut: false, durationMs: 39 * 60_000 }; },
+    });
+    const ev = await readEvents(dirMf);
+    assert.equal(ev.filter((e) => e.type === 'wave_enqueue').length, 0, '39m 结束时不容得下 45m 重试（39+5+45=89>88），不得按 30m 误判放行');
+    assert.deepEqual(summary.windowSkippedRetryCodes, ['mf-1']);
+  } finally { await tcpMf.close(); await rm(dirMf, { recursive: true, force: true }); }
+});
+
+test('C-2/C-3 增量基线与 terminationReason 落盘：list 与 start 间账本变化不混算，诚实结束与基础设施失败可区分', async () => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'zp-c23-'));
+  const tcp = await startLoopbackTcp();
+  try {
+    const sim = makeSimPlatform([
+      { code: 'm-01', flags: ['F_m01_a', 'F_m01_b'] },
+      { code: 'u-01' },
+      { code: 'i-01' },
+    ], tcp.addr);
+    // 包装平台客户端：m-01 在 start 后外部已提交了 1 个 flag（模拟 list→start 间账本变动或已有部分进度）；i-01 start 返回空地址模拟 infra_failed
+    const wrapClient = (boundCode: string): PlatformClientLike => {
+      const base = sim.createPlatformClient(boundCode);
+      return {
+        ...base,
+        start: async (code?: string) => {
+          const c = code || boundCode;
+          if (c === 'i-01') { sim.map.get(c)!.running = true; return { uniqueCode: c, status: 'running', containerAddr: [], flagCount: 1, attachments: [], success: true, httpStatus: 200 }; }
+          const r = await base.start(code);
+          if (c === 'm-01' && sim.map.get(c)!.accepted.size === 0) {
+            sim.map.get(c)!.accepted.add('F_m01_a');
+            sim.map.get(c)!.info.correctFlagCount = 1;
+          }
+          return r;
+        },
+        getChallenge: async (code?: string) => {
+          const c = code || boundCode;
+          const s = sim.map.get(c)!;
+          return { ...s.info, containerAddr: c === 'i-01' ? [] : [...s.info.containerAddr], containerStatus: s.running ? 'available' : s.info.containerStatus };
+        },
+      };
+    };
+    const summary = await runTsecBenchmark(baseConfig(dir, {
+      slots: 3, maxAttempts: 1, perTaskMinutes: 0.05, prepareReserveMinutes: 0,
+      only: ['m-01', 'u-01', 'i-01'],
+    }), {
+      listClient: sim.listClient, createPlatformClient: wrapClient,
+      executor: async (input) => {
+        if (input.uniqueCode === 'm-01') { await postSubmit(input.submitUrl, input.submitToken, 'F_m01_b'); return { exitCode: 0, timedOut: false, durationMs: 5 }; }
+        return { exitCode: 0, timedOut: false, durationMs: 5 };
+      },
+    });
+    const mAtt = summary.attempts.find((a) => a.uniqueCode === 'm-01')!;
+    assert.equal(mAtt.initialCorrect, 1, 'm-01 attempt 的 initialCorrect 来自 start 后账本');
+    assert.equal(mAtt.finalCorrect, 2);
+    assert.equal(mAtt.gainedCorrect, 1);
+    assert.equal(mAtt.terminationReason, 'goal_done');
+    assert.equal(summary.challenges['m-01'].initialCorrectAtList, 0, '额外记录拉题单时快照');
+    assert.equal(summary.challenges['m-01'].initialCorrectAtFirstStart, 1, 'initialCorrectAtFirstStart 必须取首次 start 后真实账本而非 list 快照');
+    assert.equal(summary.totals.gainedFlagsTotal, 1, '整轮真实新增只算 start 后基线之上的 1 个，不把 list 后外部提交的 1 个冒领');
+    const uAtt = summary.attempts.find((a) => a.uniqueCode === 'u-01')!;
+    assert.equal(uAtt.status, 'completed');
+    assert.equal(uAtt.goalReached, false);
+    assert.equal(uAtt.terminationReason, 'agent_finished_unsolved', 'status=completed 但未达标时必须显式标 agent_finished_unsolved');
+    const iAtt = summary.attempts.find((a) => a.uniqueCode === 'i-01')!;
+    assert.equal(iAtt.status, 'infra_failed');
+    assert.equal(iAtt.terminationReason, 'infra_failed');
+
+    for (const [code, expectedTr] of [['m-01', 'goal_done'], ['u-01', 'agent_finished_unsolved'], ['i-01', 'infra_failed']] as const) {
+      const diskSum = JSON.parse(await readFile(path.join(dir, code, 'attempt-1', 'attempt-summary.json'), 'utf8')) as { terminationReason?: string };
+      assert.equal(diskSum.terminationReason, expectedTr);
+      if (expectedTr !== 'infra_failed') {
+        const man = JSON.parse(await readFile(path.join(dir, code, 'attempt-1', 'run-manifest.json'), 'utf8')) as { terminationReason?: string };
+        assert.equal(man.terminationReason, expectedTr, 'manifest 同步记录 terminationReason');
+      }
+    }
+    assert.equal(summary.totals.fullySolvedThisRunCount, 1, '只有 m-01 平台确认完成，u-01 的 completed 不计入');
+  } finally { await tcp.close(); await rm(dir, { recursive: true, force: true }); }
+});
+
 test('执行后端环境边界纯函数：即使 process.env 被污染，hosted 子进程 env 与 local 容器参数也不含平台 token/baseURL', () => {
   const prevTok = process.env.BENCHMARK_TOKEN; const prevBase = process.env.BENCHMARK_BASE_URL; const prevJava = process.env.JAVA_HOME;
   process.env.BENCHMARK_TOKEN = SIM_TOK;

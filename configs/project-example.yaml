@@ -1,0 +1,28 @@
+# Zero-Prior 项目配置文件（YAML）。
+# 说明：
+#   - configs/project.yaml 为本机私有配置文件（已写入 .gitignore，绝不入库），可手工在 key 字段填入模型 sk；
+#   - configs/project-example.yaml 为入库模板（不含任何真实 key），字段结构参考 mirrorStrike configs/server.yaml 的 api_keys（LLM）条目：
+#     id / key / base_url / model / status / for；扩展可选字段 provider / reasoning_effort / key_env，并兼容别名 api_key。
+# 参数优先级（调度器 src/scheduler/cli.ts）：
+#   非 key 参数：CLI 参数（--model-id/--model-base-url/--model-provider/--model-reasoning-effort）> 环境变量（ZP_MODEL_*）> 本文件选中条目 > 代码默认。
+#   模型 key：CLI --model-key-file 或 ZP_MODEL_KEY_FILE 指定文件 > 环境变量 ZP_MODEL_API_KEY > 本条目 key > 本条目 key_env 指向的环境变量。
+#   条目选择：CLI --model-profile <id> 或环境变量 ZP_MODEL_PROFILE > 下面 llm.default > 第一个 status=active 的条目；显式指定 inactive 或不存在的 id 会拒绝启动。
+
+llm:
+  # 默认使用的 LLM 条目 id；删除该行或留空则自动选第一个 status=active 的条目。
+  default: "deepseek"
+
+  # LLM 条目列表（字段名对齐 mirrorStrike configs/server.yaml 的 api_keys；也可写 models 作为兼容别名）
+  api_keys:
+    - id: "deepseek"
+      # 在此手工填入 DeepSeek 的 sk（填入时请写在双引号内，例如 key: "<你的 DeepSeek sk>"）。
+      # 请勿将含真实 key 的文件 git add -f 入库；本文件默认已被 gitignore。
+      key: ""
+      # 可选：当 key 留空时，从该名称的环境变量读取 key（优先级低于 ZP_MODEL_API_KEY）
+      # key_env: "DEEPSEEK_API_KEY"
+      base_url: "https://api.deepseek.com/anthropic"
+      model: "deepseek-flash"
+      provider: "deepseek-official"
+      reasoning_effort: "high"
+      status: "active"
+      for: ["agent"]
