@@ -2,7 +2,7 @@
 
 > 日期：2027-01-01（Asia/Shanghai）。  
 > 依据：用户决定下一步执行 B1（KB 消融）、B2（客观时钟事实）、B3（跨 attempt 自记忆），并授权为第二轮测试完成 A1+A2→A3 与上述实验能力准备。  
-> 当前状态：**代码与本地验证已就绪；本协议尚未填入具体题池、冻结种子与真实凭据，未连真实 tsec、未启动 VPN、未读取真实 token、未构建 hosted、未 push**。  
+> 执行状态（2027-01-02）：**已按本协议完成六臂执行**（单 token 模式 S；种子、三组分配与 `assignmentSha256` 在发任何 `start` 前落盘 `runs/tsec-round2-plan/freeze-plan.json`）；实际参数、事件与结果见 [结果报告](tsec-round2-b1-b2-b3-results.md)。本文件保留为开跑前预注册原文。  
 > 口径：所有比较只报告平台原生回执与过程指标事实；外部评价与目标是否达成由用户判定。模型默认沿用用户指定的 DeepSeek（`deepseek-official/deepseek-flash`，reasoning `high`），若用户在开跑前另行指定则两臂必须一致并在此记录。
 
 ---
